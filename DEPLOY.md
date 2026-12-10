@@ -1,6 +1,7 @@
-# Deploy ke Render (gratis, PostgreSQL)
+# Deploy ke Render + Supabase
 
-Panduan ini menaruh Arbain OneFlow di Render: web service Docker + database PostgreSQL.
+Arbain OneFlow berjalan sebagai web service Docker di Render, dengan database
+PostgreSQL di Supabase (Singapura) dan alamat `https://oneflow.arbain.id`.
 Database berada di luar container, jadi data dan password login tidak hilang saat
 service tidur atau deploy ulang.
 
@@ -8,7 +9,7 @@ service tidur atau deploy ulang.
 
 | Berkas | Fungsi |
 |---|---|
-| `render.yaml` | Blueprint: satu web service + satu database Postgres, region Singapore |
+| `render.yaml` | Blueprint: satu web service, region Singapore; database di Supabase |
 | `Dockerfile` | Bangun bundle React (Node) lalu jalankan Django (Python) |
 | `scripts/start.py` | Migrasi, seed sekali bila database kosong, lanjut gunicorn |
 | `.dockerignore` | Jangan bawa `.venv`, `node_modules`, `runtime`, hasil build lokal |
@@ -20,7 +21,7 @@ Build dijalankan Render dari `render.yaml`. Tidak ada langkah build manual.
 
 1. Repo sudah ada di GitHub/GitLab.
 2. Python 3.12 dan Node 22 tersedia lokal (untuk memperbarui `requirements.lock`).
-3. Akun Render.
+3. Akun Render dan project Supabase (region Southeast Asia/Singapore).
 
 ## Langkah 1 — perbarui `requirements.lock` (wajib, sekali)
 
@@ -59,37 +60,46 @@ git push
 `requirements.lock` **harus** ikut ter-commit. Kalau tertinggal, build gagal
 saat `collectstatic` karena whitenoise tidak terpasang.
 
-## Langkah 3 — buat Blueprint di Render
+## Langkah 3 — siapkan database Supabase
+
+1. Di dashboard Supabase, buka project → **Connect** → **Session pooler**, salin
+   connection string (`postgresql://postgres.<ref>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`).
+   Pakai Session pooler, bukan Direct connection: Render tidak mendukung IPv6.
+2. Unduh sertifikat di **Database → Settings → SSL Configuration** (`prod-ca-2021.crt`).
+3. Bila memindahkan data dari database lain, isi database **sebelum** web service
+   pertama kali menyala:
+
+   ```powershell
+   pg_dump "<url-lama>" --schema=public --no-owner --no-privileges -Fc -f oneflow.dump
+   pg_restore --no-owner --no-privileges -d "<url-baru>" oneflow.dump
+   ```
+
+   Pesan `schema "public" already exists` saat restore bisa diabaikan. Versi
+   `pg_dump` harus sama atau lebih baru dari server (PostgreSQL 17).
+
+## Langkah 4 — buat Blueprint di Render
 
 1. Buka <https://dashboard.render.com/blueprints>.
-2. **New Blueprint Instance** → pilih repo ini.
-3. Render membaca `render.yaml` dan menampilkan daftar: 1 database (`oneflow-db`),
-   1 web service (`oneflow`).
-4. Pilih region Singapore untuk keduanya (sudah tertulis di `render.yaml`) lalu
-   **Apply**.
+2. **New Blueprint Instance** → pilih repo ini. Render membaca `render.yaml` dan
+   menampilkan satu web service (`oneflow`).
+3. Isi nilai yang diminta: `DATABASE_URL` (connection string Supabase) dan
+   `GEMINI_API_KEY`, lalu **Apply**.
+4. Di service → **Environment → Secret Files**, tambahkan berkas `supabase-ca.crt`
+   berisi sertifikat dari langkah 3. Tanpa berkas ini aplikasi gagal tersambung,
+   karena `PGSSLMODE=verify-full`.
+5. Pada database kosong, isi `ONEFLOW_ADMIN_USERNAME` dan `ONEFLOW_ADMIN_PASSWORD`
+   untuk membuat Manajer pertama (lihat bagian mitra di bawah).
 
-Render membuat database dulu, menyuntikkan `DATABASE_URL` ke web service,
-kemudian membangun image. Build pertama sekitar 3–6 menit (unduh Node + pip).
+Build pertama sekitar 3–6 menit. Akun Render baru meminta kartu pembayaran
+sebelum service pertama dibuat, juga untuk paket gratis.
 
-## Langkah 4 — ambil password demo
-
-Seed berjalan otomatis saat container pertama kali menyala, dan hanya sekali.
-Password muncul di log:
-
-**oneflow → Logs**, cari baris:
-
-```
-MANAGER: username=manajer password=...
-SALES: username=nadia password=...
-SALES: username=rafi password=...
-WAREHOUSE: username=gudang password=...
-```
-
-Simpan keempatnya. Password dibuat acak dan tidak disimpan di source.
+Mode demo (`ONEFLOW_DEMO=1`) mengisi data contoh pada database kosong dan
+mengembalikan password akun demo setiap deploy. Jangan dinyalakan pada database
+yang berisi data mitra.
 
 ## Langkah 5 — periksa
 
-Buka `https://<nama-service>.onrender.com/login/`.
+Buka `https://oneflow.arbain.id/login/` (atau `https://<nama-service>.onrender.com/login/`).
 
 Kalau berhasil: halaman login tampil rapi (berarti whitenoise dan bundle React
 jalan), dan keempat akun bisa masuk.
@@ -101,12 +111,11 @@ Bagian ini untuk pemakaian sungguhan, bukan demo. Panduan untuk pengguna ada di
 
 **Disiapkan satu kali oleh pengembang, lewat dashboard Render (tanpa shell):**
 
-1. **Paket berbayar.** Di `render.yaml`, `plan: free` pada web membuat layanan
-   tidur setelah 15 menit dan database gratis punya masa berlaku. Ganti kedua
-   `plan` ke paket berbayar terkecil. Cek harga dan fitur cadangan database di
-   halaman harga Render sebelum memutuskan; itu belum diverifikasi di repo ini.
-2. **Matikan mode demo:** `ONEFLOW_DEMO=0`. Dengan nilai `1`, setiap deploy
-   mengembalikan password akun demo.
+1. **Paket berbayar.** Di `render.yaml`, `plan: free` membuat layanan tidur
+   setelah 15 menit. Ganti ke `starter`, atau ubah **Settings → Instance Type**
+   di dashboard. Supabase gratis menjeda project yang sepi 7 hari dan tidak
+   punya cadangan otomatis harian; cadangan otomatis ada di paket Pro.
+2. **Mode demo mati:** `ONEFLOW_DEMO=0` (sudah di `render.yaml`).
 3. **Manajer pertama:** isi `ONEFLOW_ADMIN_USERNAME`, `ONEFLOW_ADMIN_PASSWORD`
    (dan `ONEFLOW_ADMIN_NAME`) di Environment. Saat start, akun Manajer dibuat
    bila belum ada Manajer aktif. Setelah masuk, ganti password lewat menu
@@ -139,17 +148,19 @@ Tiap pengguna: menu **Ganti password**. Untuk orang lain: Manajer, menu
 
 - **Free tier tidur setelah 15 menit tanpa akses.** Permintaan pertama setelah
   tidur butuh sekitar 1 menit. Bilang ke penguji agar tidak menganggapnya error.
-- **Database gratis Render punya masa berlaku.** Periksa tanggal kedaluwarsa di
-  dashboard. Sebelum habis: upgrade, atau ekspor data, atau biarkan database
-  dibuat ulang (seed ulang → password baru).
-- **Semua pengunjung memakai akun yang sama.** Tidak ada pendaftaran publik.
-  Siapa pun yang punya link dan password bisa mengubah data operasional. Aplikasi
-  ini demo; jangan masukkan data nyata.
+- **Supabase gratis dijeda bila sepi 7 hari.** Pemantau uptime ke `/healthz/`
+  menjaganya tetap aktif. Unduh cadangan data berkala dari menu Pengguna.
+- **Tidak ada pendaftaran publik.** Akun dibuat Manajer dari menu Pengguna.
 - **`ONEFLOW_DEBUG=0`.** Halaman error tidak lagi menampilkan traceback. Untuk
   menelusuri masalah, pakai log Render, jangan menyalakan DEBUG di publik.
-- **Domain sendiri.** Tambahkan domain di dashboard Render, lalu set env
-  `ONEFLOW_ALLOWED_HOSTS` = `domain.com,www.domain.com` dan
-  `ONEFLOW_CSRF_TRUSTED_ORIGINS` = `https://domain.com,https://www.domain.com`.
+- **Domain.** `oneflow.arbain.id` adalah catatan CNAME di Hostinger (DNS
+  `arbain.id`) yang menunjuk ke alamat `onrender.com` milik service. Untuk
+  domain lain: tambahkan di **Settings → Custom Domains**, buat CNAME sesuai
+  target yang ditampilkan Render, lalu tambahkan domain itu ke
+  `ONEFLOW_ALLOWED_HOSTS` dan `ONEFLOW_CSRF_TRUSTED_ORIGINS` (dipisah koma).
+- **Pindah akun Render.** Buat service baru dengan `DATABASE_URL`,
+  `ONEFLOW_SECRET_KEY`, dan `supabase-ca.crt` yang sama, uji di alamat
+  `onrender.com`-nya, lalu ubah tujuan CNAME. Data tidak perlu disalin.
 - **Perubahan frontend.** Push ke branch yang dipantau → Render bangun ulang.
   Bundle React tidak di-commit; selalu dibangun di dalam image.
 
@@ -161,11 +172,11 @@ Tiap pengguna: menu **Ganti password**. Untuk orang lain: Manajer, menu
 | `import gunicorn, psycopg, whitenoise` gagal | `requirements.lock` belum diperbarui (langkah 1) |
 | `400 Bad Request` | `RENDER_EXTERNAL_HOSTNAME` tidak terlihat. Set manual `ONEFLOW_ALLOWED_HOSTS` |
 | `403 CSRF` saat submit form | Set manual `ONEFLOW_CSRF_TRUSTED_ORIGINS` = `https://domain` |
-| Deploy sukses, halaman 500 | Baca log. Biasanya koneksi database: cek `DATABASE_URL` sampai ke service, dan `ipAllowList` di `render.yaml` tidak memblokir akses internal |
+| Deploy sukses, halaman 500 | Baca log. Biasanya koneksi database: cek `DATABASE_URL` memakai Session pooler Supabase, secret file `supabase-ca.crt` ada, dan project Supabase tidak sedang dijeda |
 | Halaman tanpa CSS | `collectstatic` tidak jalan, atau `STATIC_ROOT` tidak terisi |
 
 ## Menjalankan suite test terhadap PostgreSQL
 
 Test lokal memakai SQLite dan sebagian mengandaikan itu. Jangan arahkan
-`manage.py test` ke database Render, dan jangan pakai database bisnis sebagai
+`manage.py test` ke database Supabase, dan jangan pakai database bisnis sebagai
 database test — `settings.py` menolak konfigurasi SQLite yang bertabrakan.

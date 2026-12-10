@@ -1,28 +1,33 @@
-databases:
-  - name: oneflow-db
-    plan: free
-    region: singapore
-    databaseName: oneflow
-    user: oneflow
-    # Kosong berarti tidak ada IP luar yang boleh masuk. Layanan di akun ini tetap bisa.
-    ipAllowList: []
-
+# Database berada di Supabase, bukan di Render. Nilai bertanda `sync: false`
+# diisi sekali di dashboard Render dan tidak disimpan di repo (lihat DEPLOY.md).
 services:
   - type: web
     name: oneflow
     runtime: docker
-    # free tidur setelah 15 menit; untuk pemakaian mitra ganti ke paket berbayar (lihat DEPLOY.md).
+    # free tidur setelah 15 menit; untuk pemakaian mitra ganti ke starter (lihat DEPLOY.md).
     plan: free
     region: singapore
     healthCheckPath: /healthz/
+    domains:
+      - oneflow.arbain.id
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: oneflow-db
-          property: connectionString
+        sync: false
+      - key: PGSSLMODE
+        value: verify-full
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt
+      - key: ONEFLOW_ALLOWED_HOSTS
+        value: oneflow.arbain.id
+      - key: ONEFLOW_CSRF_TRUSTED_ORIGINS
+        value: https://oneflow.arbain.id
       - key: ONEFLOW_DEBUG
         value: "0"
       - key: ONEFLOW_SECRET_KEY
         generateValue: true
       - key: ONEFLOW_DEMO
+        value: "0"
+      - key: ONEFLOW_COMPANY_ARCHIVE
         value: "1"
+      - key: GEMINI_API_KEY
+        sync: false
