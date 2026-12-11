@@ -150,10 +150,8 @@ export default function Login() {
       <section className="flex flex-1 flex-col p-5 sm:p-8">
         <header data-login-in style={stagger(0)} className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-2lg bg-linear-to-b from-accent-400 to-accent-500 text-white shadow-nav-selected">
-              <BrandMark className="size-5" />
-            </span>
-            <span className="text-headline-semibold text-text-primary">OneFlow</span>
+            <BrandMark className="size-9 shrink-0" />
+            <span className="font-display text-headline-semibold text-text-primary">OneFlow</span>
           </span>
           <ThemeSwitch compact />
         </header>

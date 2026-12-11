@@ -178,10 +178,8 @@ export function LoadingScreen({
             <aside className="hidden h-full w-64 shrink-0 flex-col justify-between rounded-3xl border border-border-button-white bg-background-secondary-default p-3 shadow-sidebar md:flex">
               <div className="flex flex-col gap-6">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-2lg bg-linear-to-b from-accent-400 to-accent-500 text-white">
-                    <BrandMark className="size-5" />
-                  </span>
-                  <span className="text-headline-semibold text-text-primary">OneFlow</span>
+                  <BrandMark className="size-9 shrink-0" />
+                  <span className="font-display text-headline-semibold text-text-primary">OneFlow</span>
                 </div>
                 <VStack gap={5} padding={2}>
                   {[0, 1, 2, 3].map((index) => (

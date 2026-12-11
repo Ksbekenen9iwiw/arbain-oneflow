@@ -311,12 +311,10 @@ export default function Shell({ children }: { children: ReactNode }) {
             aria-label="OneFlow, ke Dashboard"
             className="flex min-w-0 items-center gap-2.5 rounded-2lg outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-linear-to-b from-accent-400 to-accent-500 text-white shadow-nav-selected">
-              <BrandMark className="size-5" />
-            </span>
+            <BrandMark className="size-9 shrink-0" />
             {!collapsed && (
               <span className="flex min-w-0 flex-col">
-                <span className="text-headline-semibold text-text-primary">
+                <span className="font-display text-headline-semibold text-text-primary">
                   OneFlow
                 </span>
                 <span className="truncate text-caption-1-regular text-text-tertiary">
@@ -525,9 +523,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             />
             <a
               href="/"
-              className="flex items-center gap-2 text-headline-semibold text-text-primary"
+              className="flex items-center gap-2 font-display text-headline-semibold text-text-primary"
             >
-              <BrandMark className="size-5 text-accent-500" />
+              <BrandMark className="size-6" />
               OneFlow
             </a>
             <div className="flex items-center">

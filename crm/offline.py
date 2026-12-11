@@ -148,7 +148,7 @@ def manifest(request):
     response = JsonResponse({
         'name': 'Arbain OneFlow', 'short_name': 'OneFlow', 'lang': 'id',
         'start_url': '/', 'scope': '/', 'display': 'standalone',
-        'background_color': '#faf7f2', 'theme_color': '#b45f06',
+        'background_color': '#FBF8F1', 'theme_color': '#B8650A',
         'icons': [{'src': icon, 'sizes': 'any', 'type': 'image/svg+xml', 'purpose': 'any maskable'}],
     })
     response['Content-Type'] = 'application/manifest+json'

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "../../crm/static/crm/design-system/tokens.css";
 @import "./theme.css";
 @import "./typography.css";
 @import "./oneflow.css";
