@@ -240,7 +240,11 @@ export function DropdownMenu({
   );
 }
 
-/** One destination in the app sidebar. The current page is a plain surface with bold text. */
+/**
+ * One row in the app sidebar: a destination or an action. Icons share one
+ * column and labels one left edge. The current page is a plain filled row
+ * with bold text; `quiet` dims rows that are used rarely.
+ */
 export function NavItem({
   label,
   hint,
@@ -251,6 +255,9 @@ export function NavItem({
   onClick,
   collapsed = false,
   tourId,
+  count,
+  quiet = false,
+  trailing,
 }: {
   label: string;
   hint: string;
@@ -261,42 +268,67 @@ export function NavItem({
   onClick?: () => void;
   collapsed?: boolean;
   tourId?: string;
+  /** Items waiting behind this destination; hidden when zero. */
+  count?: number;
+  quiet?: boolean;
+  trailing?: ReactNode;
 }) {
   const className = cx(
-    "group/nav flex h-9 items-center gap-2 overflow-hidden rounded-2lg p-2 text-start outline-none",
-    "transition-[width,background-color,box-shadow] duration-300 ease-in-out",
+    "group/nav flex h-8 shrink-0 items-center gap-3 overflow-hidden rounded-2lg px-2.5 text-start outline-none",
+    "transition-[width,background-color] duration-300 ease-in-out",
     "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
     collapsed ? "w-9" : "w-full",
     isSelected
-      ? "bg-background-primary-default"
-      : "hover:bg-background-secondary-hover",
+      ? "bg-background-secondary-hover"
+      : "hover:bg-background-secondary-default",
     isDisabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
   );
   const body = (
     <>
-      <Glyph
-        aria-hidden
-        className={cx(
-          "size-5 shrink-0 transition-transform duration-200 group-active/nav:scale-90",
-          isSelected ? "text-foreground-icon-primary" : "text-foreground-icon-secondary",
+      <span className="relative flex shrink-0">
+        <Glyph
+          aria-hidden
+          className={cx(
+            "size-4 transition-transform duration-200 group-active/nav:scale-90",
+            isSelected
+              ? "text-foreground-icon-primary"
+              : quiet
+                ? "text-foreground-icon-tertiary"
+                : "text-foreground-icon-secondary",
+          )}
+        />
+        {collapsed && !!count && (
+          <span
+            aria-hidden
+            className="absolute -end-1 -top-1 size-2 rounded-full bg-current text-text-error-primary"
+          />
         )}
-      />
+      </span>
       <span
         className={cx(
-          "whitespace-nowrap transition-opacity duration-200",
+          "min-w-0 flex-1 truncate transition-opacity duration-200",
           collapsed && "opacity-0",
-          isSelected ? "text-body-semibold text-text-primary" : "text-body-medium text-text-secondary",
+          isSelected
+            ? "text-body-semibold text-text-primary"
+            : cx("text-body-medium", quiet ? "text-text-tertiary" : "text-text-secondary"),
         )}
       >
         {label}
       </span>
+      {!collapsed && !!count && (
+        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-status-rose-background px-1.5 text-caption-1-semibold text-status-rose-text">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+      {!collapsed && trailing}
     </>
   );
+  const name = count ? `${label}, ${count}` : label;
   const node = href ? (
     <a
       href={href}
       data-tour={tourId}
-      aria-label={label}
+      aria-label={name}
       aria-current={isSelected ? "page" : undefined}
       className={className}
     >
@@ -306,7 +338,7 @@ export function NavItem({
     <button
       type="button"
       data-tour={tourId}
-      aria-label={label}
+      aria-label={name}
       aria-disabled={isDisabled || undefined}
       onClick={isDisabled ? undefined : onClick}
       className={className}
@@ -321,7 +353,7 @@ export function NavItem({
   );
 }
 
-/** Small group title between sidebar destinations. */
+/** Small group title between sidebar rows, starting on the icon column. */
 export function NavSection({
   children,
   collapsed = false,
@@ -332,7 +364,7 @@ export function NavSection({
   return (
     <span
       className={cx(
-        "px-2 pt-3 pb-1 text-caption-1-medium whitespace-nowrap text-text-tertiary transition-opacity duration-200",
+        "px-2.5 pt-4 pb-1 text-caption-1-medium whitespace-nowrap text-text-tertiary transition-opacity duration-200",
         collapsed && "opacity-0",
       )}
     >

@@ -7,10 +7,15 @@ from math import sqrt
 
 from django.utils import timezone
 
+from django.db.models import Sum
+
 from crm.access import customers_for, role_of
 from crm.models import Activity, ConsignmentStock
 
 CYCLE_DAYS = 30
+# A product or outlet counts as needing attention when less than this share of what was placed has sold.
+SLOW_SELL_THROUGH = 25
+SLOW_PRODUCT_FLOOR, SLOW_OUTLET_FLOOR = 20, 30
 NEIGHBOURS = 30
 
 
@@ -200,5 +205,18 @@ def attention(actor, selected_sales=None, limit=8):
     opportunities = [{'product_id': product_id, 'name': names[int(product_id)], 'outlet_count': len(ids),
                       'outlets': [{'customer_id': str(pk), 'name': customers[pk].name} for pk in ids[:3]]}
                      for product_id, ids in sorted(wanted.items(), key=lambda item: (-len(item[1]), names[int(item[0])]))[:limit]]
-    return {'slow_products': slowest(products.values(), 20), 'slow_outlets': slowest(outlets.values(), 30), 'opportunities': opportunities,
+    return {'slow_products': slowest(products.values(), SLOW_PRODUCT_FLOOR), 'slow_outlets': slowest(outlets.values(), SLOW_OUTLET_FLOOR), 'opportunities': opportunities,
             'covered_outlets': len(outlets), 'total_outlets': len(customers)}
+
+
+def attention_count(actor):
+    """How many products and outlets sell slower than SLOW_SELL_THROUGH; shown beside the sidebar link."""
+    if role_of(actor) != 'MANAGER':
+        return 0
+    stock = ConsignmentStock.objects.filter(customer__in=customers_for(actor).filter(is_active=True))
+    count = 0
+    for field, floor in (('product_id', SLOW_PRODUCT_FLOOR), ('customer_id', SLOW_OUTLET_FLOOR)):
+        for row in stock.values(field).annotate(display=Sum('quantity_on_display'), sold=Sum('total_sold')):
+            if row['display'] >= floor and 100 * row['sold'] < SLOW_SELL_THROUGH * (row['sold'] + row['display']):
+                count += 1
+    return count

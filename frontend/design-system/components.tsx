@@ -5,6 +5,8 @@ import {
   IconOrders,
   IconPencil,
   IconPlus,
+  IconFlag,
+  IconShield,
   IconWallet,
 } from "@/icons";
 import {
@@ -794,12 +796,23 @@ export function Navigation() {
     >
       <Block title="Sidebar">
         <Example
-          code={`<NavSection>Operasional</NavSection>\n<NavItem label="Pesanan" hint="Pesanan" icon={IconOrders} href="/orders/" isSelected />\n<NavItem label="Stok" hint="Stok" icon={IconBox} href="/stock/" isSelected={false} />`}
+          code={`<NavItem label="Perlu perhatian" hint="…" icon={IconFlag} href="/attention/" count={3} />
+<NavSection>Operasional</NavSection>
+<NavItem label="Pesanan" hint="…" icon={IconOrders} href="/orders/" isSelected />
+<NavSection>Admin</NavSection>
+<NavItem label="Pengguna" hint="…" icon={IconShield} href="/team/" quiet />`}
         >
           <nav
             aria-label="Contoh sidebar"
-            className="flex w-56 flex-col gap-0.5 rounded-3xl border border-border-button-default bg-background-secondary-default p-3"
+            className="flex w-60 flex-col gap-0.5 rounded-3xl bg-background-full p-2"
           >
+            <NavItem
+              label="Perlu perhatian"
+              hint="Angka muncul hanya kalau ada yang menunggu"
+              icon={IconFlag}
+              href="#navigasi"
+              count={3}
+            />
             <NavSection>Operasional</NavSection>
             <NavItem
               label="Pesanan"
@@ -809,24 +822,26 @@ export function Navigation() {
               isSelected
             />
             <NavItem
-              label="Stok"
-              hint="Stok"
+              label="Produk & stok"
+              hint="Produk & stok"
               icon={IconBox}
               href="#navigasi"
-              isSelected={false}
             />
+            <NavSection>Admin</NavSection>
             <NavItem
-              label="Pembayaran"
-              hint="Pembayaran"
-              icon={IconWallet}
+              label="Pengguna"
+              hint="Pengguna"
+              icon={IconShield}
               href="#navigasi"
-              isSelected={false}
+              quiet
             />
           </nav>
         </Example>
         <Text type="supporting">
-          Layar yang sedang dibuka: latar polos dan teks tebal, tanpa garis di
-          sisi kiri. Ini komponen yang sama dengan sidebar aplikasi dan menu
+          Sidebar duduk langsung di dasar halaman, tanpa panel. Layar yang
+          sedang dibuka: latar polos dan teks tebal, tanpa garis di sisi kiri.
+          Judul grup sejajar dengan kolom ikon, bukan dengan tepi kotak hover.
+          Baris yang jarang dipakai (Admin) memakai <code>quiet</code>. Ini komponen yang sama dengan sidebar aplikasi dan menu
           halaman ini.
         </Text>
       </Block>

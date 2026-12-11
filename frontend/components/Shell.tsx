@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconBox, IconCalendar, IconFlag, IconHelp, IconLibrary, IconLock, IconLogout, IconMenu, IconMoon, IconOrders, IconPlus, IconSample, IconSearch, IconShield, IconSidebar, IconSparkles, IconUsers } from "@/icons";
+import { IconBox, IconChart, IconChevronsUpDown, IconCloudOff, IconDashboard, IconFlag, IconHelp, IconLibrary, IconLock, IconLogout, IconMenu, IconMoon, IconOrders, IconPlus, IconSample, IconSearch, IconShield, IconSidebar, IconSparkles, IconSun, IconUsers } from "@/icons";
 import { BrandMark } from "../BrandMark";
 import { useContentMotion } from "../motion";
 import { RequestFeedback, usePendingFeedback } from "../RequestFeedback";
@@ -25,13 +25,23 @@ import {
   CommandPaletteItem,
   CommandPaletteSection,
 } from "@/components/base/command-palette/command-palette";
+import {
+  Dropdown,
+  DropdownDivider,
+  DropdownItem,
+  DropdownPopover,
+  DropdownTrigger,
+} from "@/components/base/dropdown/dropdown";
+import { MENU_ITEM, MENU_ITEM_INTERACTIVE } from "@/components/base/dropdown/menu-styles";
 import { Kbd } from "@/components/base/kbd/kbd";
 import { cx } from "@/utils/cx";
-import { ServerForm, useResponsive } from "../ui";
+import { useResponsive } from "../ui";
 import { useApp } from "../router";
 import { useReturnHighlight } from "../continuity";
 import Walkthrough, { canStartTour } from "../Walkthrough";
-import { ThemeSwitch, useThemeMode } from "../ThemeSwitch";
+import { useThemeMode } from "../ThemeSwitch";
+
+const MENU_ICON = "size-4 shrink-0 text-foreground-icon-secondary";
 
 interface NavEntry {
   id: string;
@@ -41,6 +51,9 @@ interface NavEntry {
   href: string;
   isSelected: boolean;
   tourId?: string;
+  /** "admin" rows are set apart and dimmed: needed rarely, not part of the daily work. */
+  group?: "work" | "admin";
+  count?: number;
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -48,13 +61,14 @@ export default function Shell({ children }: { children: ReactNode }) {
     useApp();
   useReturnHighlight(page.url);
   const { isMobile } = useResponsive();
-  const { toggleMode } = useThemeMode();
+  const { isDark, toggleMode } = useThemeMode();
   const [tourRequest, setTourRequest] = useState(0);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const canAsk = (page.data.assistant_suggestions || []).length > 0;
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const syncState = useSync();
@@ -99,7 +113,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       id: "/",
       label: "Dashboard",
       hint: "Ringkasan kerja harian, prioritas & pantauan apotek",
-      icon: IconCalendar,
+      icon: IconDashboard,
       href: "/",
       isSelected: path === "/",
       tourId: "nav-dashboard",
@@ -113,14 +127,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             icon: IconFlag,
             href: "/attention/",
             isSelected: path === "/attention/",
-          },
-          {
-            id: "/assistant/usage/",
-            label: "Pemakaian AI",
-            hint: "Jumlah pertanyaan Tanya OneFlow, batas, dan perkiraan biaya",
-            icon: IconSparkles,
-            href: "/assistant/usage/",
-            isSelected: path.startsWith("/assistant/"),
+            count: Number(page.data.attention_count) || 0,
           },
         ]
       : []),
@@ -128,6 +135,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       ? [
           {
             id: "/customers/",
+      group: "work" as const,
             label: "Pelanggan",
             hint: "Daftar apotek & mitra, aktivitas, serta stok titipan",
             icon: IconUsers,
@@ -140,6 +148,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       : []),
     {
       id: "/orders/",
+      group: "work" as const,
       label: "Pesanan",
       hint: "Daftar pesanan, konfirmasi, dan status pengiriman",
       icon: IconOrders,
@@ -149,6 +158,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     },
     {
       id: "/samples/",
+      group: "work" as const,
       label: "Pengajuan sampel",
       hint: "Pengajuan, pengiriman & hasil evaluasi sampel",
       icon: IconSample,
@@ -158,6 +168,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     },
     {
       id: "/stock/",
+      group: "work" as const,
       label: "Produk & stok",
       hint: "Stok produk gudang, pengadaan & riwayat mutasi",
       icon: IconBox,
@@ -174,6 +185,29 @@ export default function Shell({ children }: { children: ReactNode }) {
             icon: IconLibrary,
             href: "/company-data/",
             isSelected: path === "/company-data/",
+            group: "admin" as const,
+          },
+        ]
+      : []),
+    ...(role === "MANAGER"
+      ? [
+          {
+            id: "/team/",
+            label: "Pengguna",
+            hint: "Tambah pengguna, buat ulang password, unduh cadangan data",
+            icon: IconShield,
+            href: "/team/",
+            isSelected: path.startsWith("/team/"),
+            group: "admin" as const,
+          },
+          {
+            id: "/assistant/usage/",
+            label: "Pemakaian AI",
+            hint: "Jumlah pertanyaan Tanya OneFlow, batas, dan perkiraan biaya",
+            icon: IconChart,
+            href: "/assistant/usage/",
+            isSelected: path.startsWith("/assistant/"),
+            group: "admin" as const,
           },
         ]
       : []),
@@ -200,8 +234,13 @@ export default function Shell({ children }: { children: ReactNode }) {
     void leaveAndSubmit("/logout/", data);
   };
 
+  const sync = syncSummary(syncState);
+  const syncNeedsYou = !syncState.online || syncState.rejected.length > 0;
+  const showRole = accountName.trim().toLowerCase() !== roleLabel.toLowerCase();
+  const closeDrawer = () => setIsDrawerOpen(false);
+
   const sidebar = (collapsed: boolean, inDrawer: boolean) => (
-    <div className="flex h-full min-h-0 flex-col justify-between gap-4">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-3">
       <div className="flex min-h-0 flex-col gap-3">
         <div
           className={cx(
@@ -212,17 +251,12 @@ export default function Shell({ children }: { children: ReactNode }) {
           <a
             href="/"
             aria-label="OneFlow, ke Dashboard"
-            className="flex min-w-0 items-center gap-2.5 rounded-2lg outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+            className="flex h-8 min-w-0 items-center gap-2.5 rounded-2lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
-            <BrandMark className="size-9 shrink-0" />
+            <BrandMark className="size-5 shrink-0" />
             {!collapsed && (
-              <span className="flex min-w-0 flex-col">
-                <span className="font-display text-headline-semibold text-text-primary">
-                  OneFlow
-                </span>
-                <span className="truncate text-caption-1-regular text-text-tertiary">
-                  {page.demo ? "Workspace demo" : "CV Arba’in"}
-                </span>
+              <span className="font-display text-headline-semibold text-text-primary">
+                OneFlow
               </span>
             )}
           </a>
@@ -239,165 +273,183 @@ export default function Shell({ children }: { children: ReactNode }) {
             />
           )}
         </div>
-        <button
-          type="button"
-          aria-label="Cari atau lompat ke halaman"
-          onClick={() => {
-            setIsDrawerOpen(false);
-            setIsPaletteOpen(true);
-          }}
-          className={cx(
-            "flex h-9 cursor-pointer items-center gap-2 overflow-hidden rounded-full bg-background-tertiary-default p-2 text-start outline-none",
-            "transition-[width,background-color] duration-300 ease-in-out hover:bg-background-tertiary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-            collapsed ? "w-9" : "w-full",
-          )}
-        >
-          <IconSearch
-            aria-hidden
-            className="size-5 shrink-0 text-foreground-icon-secondary"
+        <div className="flex flex-col gap-0.5">
+          <NavItem
+            label="Cari atau lompat"
+            hint="Cari halaman atau tindakan"
+            icon={IconSearch}
+            collapsed={collapsed}
+            trailing={<Kbd>Ctrl K</Kbd>}
+            onClick={() => {
+              closeDrawer();
+              setIsPaletteOpen(true);
+            }}
           />
-          {!collapsed && (
+          {canAsk && (
+            <NavItem
+              label="Tanya OneFlow"
+              hint="Tanya soal data OneFlow dengan bahasa sehari-hari"
+              icon={IconSparkles}
+              collapsed={collapsed}
+              onClick={() => {
+                closeDrawer();
+                setIsAssistantOpen(true);
+              }}
+            />
+          )}
+        </div>
+        <nav
+          aria-label="Workspace"
+          className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
+        >
+          {nav
+            .filter((item) => !item.group)
+            .map(({ group, ...item }) => (
+              <NavItem key={item.id} {...item} collapsed={collapsed} />
+            ))}
+          <NavSection collapsed={collapsed}>Operasional</NavSection>
+          {nav
+            .filter((item) => item.group === "work")
+            .map(({ group, ...item }) => (
+              <NavItem key={item.id} {...item} collapsed={collapsed} />
+            ))}
+          {nav.some((item) => item.group === "admin") && (
             <>
-              <span className="flex-1 text-body-medium whitespace-nowrap text-text-tertiary">
-                Cari atau lompat…
-              </span>
-              <Kbd>Ctrl K</Kbd>
+              <NavSection collapsed={collapsed}>Admin</NavSection>
+              {nav
+                .filter((item) => item.group === "admin")
+                .map(({ group, ...item }) => (
+                  <NavItem key={item.id} {...item} collapsed={collapsed} quiet />
+                ))}
             </>
           )}
-        </button>
-        {canAsk && (
-          <button
-            type="button"
-            aria-label="Tanya OneFlow"
-            onClick={() => {
-              setIsDrawerOpen(false);
-              setIsAssistantOpen(true);
-            }}
-            className={cx(
-              "flex h-9 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full border border-separator-border p-2 text-start outline-none",
-              "transition-[width,background-color] duration-300 ease-in-out hover:bg-background-tertiary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-              collapsed ? "w-9 justify-center" : "w-full",
-            )}
-          >
-            <IconSparkles
-              aria-hidden
-              className="size-5 shrink-0 text-accent-500"
-            />
-            {!collapsed && (
-              <span className="text-body-medium whitespace-nowrap text-text-primary">
-                Tanya OneFlow
-              </span>
-            )}
-          </button>
-        )}
+        </nav>
+      </div>
+      <div className="flex flex-col gap-1">
         <button
           type="button"
-          aria-label={`Antrean sinkron: ${syncSummary(syncState).label}`}
+          aria-label={`Antrean sinkron: ${sync.label}`}
           onClick={() => {
-            setIsDrawerOpen(false);
+            closeDrawer();
             setIsSyncOpen(true);
           }}
           className={cx(
-            "flex h-8 shrink-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full px-3 text-start outline-none",
-            "transition-colors hover:bg-background-tertiary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-            collapsed ? "w-9 justify-center px-0" : "w-full",
+            "flex shrink-0 cursor-pointer items-center gap-3 overflow-hidden rounded-2lg px-2.5 text-start outline-none",
+            "transition-colors focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+            collapsed ? "w-9" : "w-full",
+            syncNeedsYou
+              ? cx(
+                  "h-8 text-body-medium",
+                  syncState.online
+                    ? "bg-status-rose-background text-status-rose-text"
+                    : "bg-status-orange-background text-status-orange-text",
+                )
+              : "h-6 text-caption-1-regular text-text-tertiary hover:text-text-secondary",
           )}
         >
-          <SyncDot state={syncState} />
-          {!collapsed && (
-            <span className="text-caption-regular whitespace-nowrap text-text-secondary">
-              {syncSummary(syncState).label}
+          {syncNeedsYou ? (
+            <IconCloudOff aria-hidden className="size-4 shrink-0" />
+          ) : (
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <SyncDot state={syncState} className="size-1.5" />
             </span>
           )}
+          {!collapsed && <span className="truncate">{sync.label}</span>}
         </button>
-        <nav
-          aria-label="Workspace"
-          className="flex min-h-0 flex-col gap-1 overflow-y-auto"
-        >
-          {nav.map((item) => (
-            <NavItem key={item.id} {...item} collapsed={collapsed} />
-          ))}
-          <NavSection collapsed={collapsed}>Akun</NavSection>
-          {role === "MANAGER" && (
-            <NavItem
-              label="Pengguna"
-              hint="Tambah pengguna, buat ulang password, unduh cadangan data"
-              icon={IconShield}
-              href="/team/"
-              isSelected={path.startsWith("/team/")}
-              collapsed={collapsed}
-            />
-          )}
-          <NavItem
-            label="Ganti password"
-            hint="Ganti password akunmu sendiri"
-            icon={IconLock}
-            href="/account/password/"
-            isSelected={path === "/account/password/"}
-            collapsed={collapsed}
-          />
-          <NavSection collapsed={collapsed}>Bantuan</NavSection>
-          <NavItem
-            tourId="help"
-            label="Panduan aplikasi"
-            hint={
-              canTour
-                ? "Buka tur interaktif cara memakai halaman ini"
-                : "Tur tersedia di Dashboard, Pelanggan, Pesanan, Sampel & Stok"
-            }
-            icon={IconHelp}
-            isDisabled={!canTour}
-            collapsed={collapsed}
-            onClick={startTour}
-          />
-        </nav>
+        <Dropdown isOpen={isAccountOpen} onOpenChange={setIsAccountOpen}>
+          <DropdownTrigger
+            data-tour="help"
+            aria-label={`Menu akun ${accountName}`}
+            className={cx(
+              "flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-2lg px-1.5 text-start transition-colors hover:bg-background-secondary-default",
+              collapsed ? "w-9" : "w-full",
+              isAccountOpen && "bg-background-secondary-default",
+            )}
+          >
+            <Avatar name={accountName} size="sm" tooltip={false} />
+            {!collapsed && (
+              <>
+                <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span className="truncate text-body-medium text-text-primary">
+                    {accountName}
+                  </span>
+                  {showRole && (
+                    <span className="shrink-0 text-caption-1-regular text-text-tertiary">
+                      {roleLabel}
+                    </span>
+                  )}
+                </span>
+                <IconChevronsUpDown
+                  aria-hidden
+                  className="me-1 size-4 shrink-0 text-foreground-icon-tertiary"
+                />
+              </>
+            )}
+          </DropdownTrigger>
+          <DropdownPopover
+            aria-label="Menu akun"
+            placement="top start"
+            className="w-56"
+          >
+            <a
+              href="/account/password/"
+              onClick={() => setIsAccountOpen(false)}
+              className={cx(
+                MENU_ITEM,
+                MENU_ITEM_INTERACTIVE,
+                "gap-3 text-body-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+              )}
+            >
+              <IconLock aria-hidden className={MENU_ICON} />
+              Ganti password
+            </a>
+            <DropdownItem
+              className={cx(
+                "gap-3 text-body-medium",
+                !canTour && "cursor-not-allowed opacity-45",
+              )}
+              onSelect={() => {
+                if (!canTour) return;
+                setIsAccountOpen(false);
+                startTour();
+              }}
+            >
+              <IconHelp aria-hidden className={MENU_ICON} />
+              <span className="flex min-w-0 flex-col">
+                Panduan aplikasi
+                {!canTour && (
+                  <span className="text-caption-1-regular text-text-tertiary">
+                    Tersedia di Dashboard, Pelanggan, Pesanan, Sampel & Stok
+                  </span>
+                )}
+              </span>
+            </DropdownItem>
+            <DropdownItem
+              className="gap-3 text-body-medium"
+              onSelect={toggleMode}
+            >
+              {isDark ? (
+                <IconSun aria-hidden className={MENU_ICON} />
+              ) : (
+                <IconMoon aria-hidden className={MENU_ICON} />
+              )}
+              {isDark ? "Tema terang" : "Tema gelap"}
+            </DropdownItem>
+            <DropdownDivider />
+            <DropdownItem
+              className="gap-3 text-body-medium"
+              onSelect={() => {
+                setIsAccountOpen(false);
+                logout();
+              }}
+            >
+              <IconLogout aria-hidden className={MENU_ICON} />
+              Keluar
+            </DropdownItem>
+          </DropdownPopover>
+        </Dropdown>
       </div>
-      {collapsed ? (
-        <div className="flex flex-col items-center gap-3">
-          <ThemeSwitch compact />
-          <Avatar
-            name={accountName}
-            size="sm"
-            tooltip={`${accountName} · ${roleLabel}`}
-          />
-          {logoutButton}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="px-2">
-            <ThemeSwitch />
-          </div>
-          <div className="flex items-center gap-2.5 rounded-2xl border border-border-button-default bg-background-primary-default p-2 shadow-xs">
-            <Avatar name={accountName} size="md" tooltip={false} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-body-semibold text-text-primary">
-                {accountName}
-              </span>
-              <span className="truncate text-caption-1-regular text-text-secondary">
-                {roleLabel}
-              </span>
-            </span>
-            {logoutButton}
-          </div>
-        </div>
-      )}
     </div>
-  );
-
-  const logoutButton = (
-    <ServerForm
-      action="/logout/"
-      onSubmit={(data) => void leaveAndSubmit("/logout/", data)}
-    >
-      <IconButton
-        type="submit"
-        label="Keluar dari akun"
-        tooltip="Keluar dari akun"
-        icon={<Icon icon={IconLogout} />}
-        variant="ghost"
-        size="sm"
-      />
-    </ServerForm>
   );
 
   const collapsed = !isMobile && isCollapsed;
@@ -407,9 +459,9 @@ export default function Shell({ children }: { children: ReactNode }) {
         <aside
           id="workspace-navigation"
           className={cx(
-            "oneflow-nav flex h-full shrink-0 flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-secondary-default p-3 shadow-sidebar",
+            "oneflow-nav flex h-full shrink-0 flex-col overflow-hidden px-1 pt-2 pb-1",
             "transition-[width] duration-300 ease-in-out",
-            collapsed ? "w-[62px]" : "w-64",
+            collapsed ? "w-11" : "w-60",
           )}
         >
           {sidebar(collapsed, false)}
@@ -522,7 +574,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           aria-label="Menu OneFlow"
           isOpen={isDrawerOpen}
           onOpenChange={setIsDrawerOpen}
-          className="p-3"
+          className="p-2"
         >
           {sidebar(false, true)}
         </Drawer>

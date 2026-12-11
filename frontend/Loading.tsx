@@ -175,13 +175,13 @@ export function LoadingScreen({
           </Grid>
         ) : (
           <div className="flex h-full min-h-0 gap-2 bg-background-full p-0 md:p-2">
-            <aside className="hidden h-full w-64 shrink-0 flex-col justify-between rounded-3xl border border-border-button-white bg-background-secondary-default p-3 shadow-sidebar md:flex">
+            <aside className="hidden h-full w-60 shrink-0 flex-col justify-between px-1 pt-2 pb-1 md:flex">
               <div className="flex flex-col gap-6">
-                <div className="flex items-center gap-2.5">
-                  <BrandMark className="size-9 shrink-0" />
+                <div className="flex h-8 items-center gap-2.5 px-2">
+                  <BrandMark className="size-5 shrink-0" />
                   <span className="font-display text-headline-semibold text-text-primary">OneFlow</span>
                 </div>
-                <VStack gap={5} padding={2}>
+                <VStack gap={5} padding={2.5}>
                   {[0, 1, 2, 3].map((index) => (
                     <Skeleton key={index} width="75%" height={line} index={index} />
                   ))}

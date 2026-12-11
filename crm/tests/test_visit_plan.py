@@ -3,7 +3,7 @@ from datetime import date
 from django.test import TestCase
 
 from crm.models import Activity, ConsignmentStock
-from crm.services.visit_plan import attention, outlet_advice, visit_plan
+from crm.services.visit_plan import attention, attention_count, outlet_advice, visit_plan
 from crm.tests.factories import make_customer, make_product, make_user
 
 
@@ -79,6 +79,21 @@ class VisitPlanTests(TestCase):
         self.assertEqual((result['covered_outlets'], result['total_outlets']), (2, 2))
         only = attention(self.manager, str(self.other.pk))
         self.assertEqual([item['customer_id'] for item in only['slow_outlets']], [str(slow.pk)])
+
+    def test_attention_count_is_slow_products_plus_slow_outlets(self):
+        self.assertEqual(attention_count(self.manager), 0)
+        self.outlet(self.sales, 'A', 'solo', {0: (0, 30), 1: (20, 20)})
+        self.outlet(self.other, 'B', 'solo', {0: (1, 9), 1: (30, 10)})
+        # Product P0 (1 of 40 sold) and outlet A (20 of 70 is 29%, not slow) -> only P0; outlet B has 19 on display.
+        self.assertEqual(attention_count(self.manager), 1)
+        self.outlet(self.sales, 'C', 'solo', {2: (5, 35)})
+        self.assertEqual(attention_count(self.manager), 3)
+        self.assertEqual(attention_count(self.sales), 0)
+        headers = {'HTTP_X_ONEFLOW_PAGE': '1'}
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get('/orders/', **headers).json()['data']['attention_count'], 3)
+        self.client.force_login(self.sales)
+        self.assertNotIn('attention_count', self.client.get('/', **headers).json()['data'])
 
     def outlet_id(self, code):
         from crm.models import Customer
