@@ -75,11 +75,25 @@ class TeamTests(TestCase):
     def test_design_system_needs_no_login_and_its_files_exist(self):
         import re
         from django.contrib.staticfiles import finders
-        response = self.client.get('/system-design/')
+        response = self.client.get('/design-system/')
         self.assertContains(response, 'OneFlow Design System')
         files = set(re.findall(r'/static/(crm/design-system/[^"]+)', response.content.decode()))
         self.assertIn('crm/design-system/tokens.css', files)
         self.assertEqual([f for f in files if not finders.find(f)], [])
+        self.assertRedirects(self.client.get('/design-system'), '/design-system/')
+
+    def test_every_page_has_the_favicon(self):
+        from django.contrib.staticfiles import finders
+        icon = 'crm/design-system/logo/oneflow-ikon-aplikasi.svg'
+        link = f'<link rel="icon" href="/static/{icon}"'
+        self.assertTrue(finders.find(icon))
+        self.assertContains(self.client.get('/login/'), link)
+        self.assertContains(self.client.get('/design-system/'), link)
+        self.client.force_login(self.sales)
+        self.assertContains(self.client.get('/'), link)
+        self.assertContains(self.client.get('/team/'), link, status_code=403)
+        self.assertContains(self.client.get('/tidak-ada/'), link, status_code=404)
+        self.assertRedirects(self.client.get('/favicon.ico'), f'/static/{icon}', fetch_redirect_response=False)
 
     def test_first_manager_comes_from_server_settings(self):
         import os

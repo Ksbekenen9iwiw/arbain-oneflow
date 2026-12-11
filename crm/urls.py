@@ -1,4 +1,6 @@
-from django.urls import path
+from django.conf import settings
+from django.urls import path, re_path
+from django.views.generic import RedirectView
 from crm import views
 from crm.views.customers import customer_verify
 from crm.views import team
@@ -10,6 +12,7 @@ urlpatterns = [
     path('sw.js', offline.service_worker, name='service_worker'),
     path('sync/token/', offline.sync_token, name='sync_token'),
     path('manifest.webmanifest', offline.manifest, name='manifest'),
+    path('favicon.ico', RedirectView.as_view(url=settings.STATIC_URL + 'crm/design-system/logo/oneflow-ikon-aplikasi.svg', permanent=False)),
     path('', views.today, name='today'),
     path('company-data/', company_archive, name='company_archive'),
     path('company-data/source/<int:report_id>/', company_archive_file, name='company_archive_file'),
@@ -21,7 +24,8 @@ urlpatterns = [
     path('team/<int:user_id>/active/', team.team_active, name='team_active'),
     path('account/password/', team.account_password, name='account_password'),
     path('healthz/', team.healthz, name='healthz'),
-    path('system-design/', team.design_system, name='design_system'),
+    path('design-system/', team.design_system, name='design_system'),
+    re_path(r'^design-system$', RedirectView.as_view(pattern_name='design_system')),
     path('assistant/usage/', assistant_usage_page, name='assistant_usage'),
     path('assistant/policy/', assistant_policy, name='assistant_policy'),
     path('attention/', views.attention_page, name='attention'),

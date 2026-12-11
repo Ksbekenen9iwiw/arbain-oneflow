@@ -8,7 +8,7 @@ Project-specific guidance for AI coding agents.
 - Brand tokens (honey-amber accent, Inter, motion) live in `frontend/styles/oneflow.css`, imported by `styles/globals.css`.
 - Icons are Rune Icons duotone from `@/icons` (`IconSearch`, passed as component references). This replaces the `@remixicon/react` rule below. The second tone is `--icon-duo`.
 - Dark mode is the `.dark` class on `<html>`, managed by `frontend/ThemeSwitch.tsx`.
-- The design system reference is served at `/system-design/` (`crm/templates/crm/design_system.html`, files in `crm/static/crm/design-system/`). `tokens.css` there is the source of truth for brand values (Tiga Sel logo, Sarang/Madu/Herbal/Bata scales, Sora + Inter); the app's BoardUI tokens are still being moved onto it.
+- The design system reference is served at `/design-system/` (`crm/templates/crm/design_system.html`, files in `crm/static/crm/design-system/`). `tokens.css` there is the source of truth for brand values (Tiga Sel logo, Sarang/Madu/Herbal/Bata scales, Sora + Inter); the app's BoardUI tokens are still being moved onto it.
 
 
 <!-- boardui:rules:start -->
