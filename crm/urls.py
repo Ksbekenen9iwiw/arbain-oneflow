@@ -21,6 +21,7 @@ urlpatterns = [
     path('team/<int:user_id>/active/', team.team_active, name='team_active'),
     path('account/password/', team.account_password, name='account_password'),
     path('healthz/', team.healthz, name='healthz'),
+    path('system-design/', team.design_system, name='design_system'),
     path('assistant/usage/', assistant_usage_page, name='assistant_usage'),
     path('assistant/policy/', assistant_policy, name='assistant_policy'),
     path('attention/', views.attention_page, name='attention'),

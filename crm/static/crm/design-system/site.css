@@ -1,0 +1,119 @@
+/* Tata letak situs design system. Komponen OneFlow ada di components.css. */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--of-bg); color: var(--of-text); font: 400 0.875rem/1.5 var(--of-font-body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, table, figure, pre { margin: 0; }
+a { color: var(--of-link); }
+code { font: 400 0.8125em var(--of-font-mono); }
+.ds-skip { position: absolute; left: -999px; }
+.ds-skip:focus { left: 1rem; top: 1rem; z-index: 50; background: var(--of-surface); padding: 0.5rem 0.75rem; border-radius: 0.5rem; }
+
+.ds-shell { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr); min-height: 100vh; }
+.ds-side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 1.25rem 0.875rem; border-right: 1px solid var(--of-line); background: var(--of-surface); display: flex; flex-direction: column; gap: 1rem; }
+.ds-brand { display: flex; align-items: center; justify-content: space-between; padding: 0 0.375rem; text-decoration: none; color: var(--of-text); }
+.ds-brand img { height: 1.625rem; width: auto; display: block; }
+.ds-brand .on-dark, .dark .ds-brand .on-light { display: none; }
+.dark .ds-brand .on-dark { display: block; }
+.ds-ver { font: 500 0.6875rem/1 var(--of-font-mono); color: var(--of-text-3); border: 1px solid var(--of-line); border-radius: 999px; padding: 0.25rem 0.5rem; }
+.ds-search { height: 2.25rem; }
+.ds-group { font: 600 0.6875rem/1rem var(--of-font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--of-text-3); padding: 0.75rem 0.625rem 0.25rem; }
+.ds-empty { padding: 0.5rem 0.625rem; color: var(--of-text-3); font-size: 0.8125rem; }
+.ds-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--of-line); }
+
+.ds-top { display: none; position: sticky; top: 0; z-index: 20; align-items: center; justify-content: space-between; padding: 0.625rem 1rem; background: var(--of-surface); border-bottom: 1px solid var(--of-line); }
+.ds-main { padding: 3rem 3rem 5rem; min-width: 0; }
+.ds-page { max-width: 54rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2rem; }
+.ds-page[hidden] { display: none; }
+.ds-head { display: flex; flex-direction: column; gap: 0.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--of-line); }
+.ds-head .of-overline { color: var(--of-text-3); }
+.ds-head p { font: 400 1rem/1.5rem var(--of-font-body); color: var(--of-text-2); max-width: 42rem; }
+.ds-sec { display: flex; flex-direction: column; gap: 0.875rem; }
+.ds-sec > p, .ds-sec li { color: var(--of-text-2); max-width: 42rem; }
+.ds-sec ul { padding-left: 1.125rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.ds-sec b { color: var(--of-text); }
+.ds-grid { display: grid; gap: 0.875rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.ds-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.ds-stack { display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* Contoh: pratinjau + kode */
+.ds-ex { border: 1px solid var(--of-line); border-radius: var(--of-radius-4); background: var(--of-surface); overflow: hidden; }
+.ds-ex-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--of-line); }
+.ds-ex-bar span { font: 600 0.6875rem/1rem var(--of-font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--of-text-3); }
+.ds-ex-view { padding: 1.5rem; background: var(--of-bg); overflow-x: auto; }
+.ds-ex pre { padding: 1rem 1.25rem; overflow-x: auto; background: var(--of-sarang-950); color: var(--of-sarang-100); font: 400 0.78rem/1.25rem var(--of-font-mono); }
+.ds-ex pre[hidden] { display: none; }
+pre.ds-code { padding: 1rem 1.25rem; border-radius: var(--of-radius-3); overflow-x: auto; background: var(--of-sarang-950); color: var(--of-sarang-100); font: 400 0.78rem/1.25rem var(--of-font-mono); }
+
+/* Tabel dokumentasi */
+.ds-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.ds-table th { text-align: left; padding: 0.5rem 0.75rem; font: 600 0.6875rem/1rem var(--of-font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--of-text-3); border-bottom: 1px solid var(--of-line); }
+.ds-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--of-line); vertical-align: middle; color: var(--of-text-2); }
+.ds-table td:first-child { color: var(--of-text); }
+.ds-table tr:last-child td { border-bottom: 0; }
+.ds-wrap { border: 1px solid var(--of-line); border-radius: var(--of-radius-4); background: var(--of-surface); overflow-x: auto; }
+.ds-copy { cursor: pointer; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; }
+.ds-copy:hover code, .ds-copy:focus-visible code { color: var(--of-link); text-decoration: underline; }
+.ds-chip { display: inline-block; width: 1rem; height: 1rem; border-radius: 0.25rem; border: 1px solid var(--of-line); vertical-align: -0.2rem; margin-right: 0.5rem; }
+
+/* Warna */
+.ds-scale { display: grid; grid-template-columns: repeat(11, 1fr); border-radius: var(--of-radius-3); overflow: hidden; border: 1px solid var(--of-line); }
+.ds-scale button { border: 0; cursor: pointer; padding: 1.75rem 0.375rem 0.5rem; text-align: left; font: 600 0.6875rem/1rem var(--of-font-body); }
+.ds-scale button span { display: block; font: 400 0.625rem/0.875rem var(--of-font-mono); opacity: 0.85; }
+.ds-scale button:focus-visible { outline: 2px solid var(--of-focus); outline-offset: -2px; }
+
+/* Boleh / jangan */
+.ds-do, .ds-dont { border-top: 3px solid var(--of-success); padding-top: 0.625rem; display: flex; flex-direction: column; gap: 0.375rem; }
+.ds-dont { border-top-color: var(--of-danger); }
+.ds-do > span, .ds-dont > span { font: 600 0.6875rem/1rem var(--of-font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--of-success); }
+.ds-dont > span { color: var(--of-danger); }
+.ds-do p, .ds-dont p { color: var(--of-text); }
+
+/* Ukuran */
+.ds-space { display: grid; grid-template-columns: 6rem 4rem 1fr; align-items: center; gap: 1rem; padding: 0.375rem 0.75rem; }
+.ds-space i { display: block; height: 0.75rem; background: var(--of-accent); border-radius: 0.125rem; }
+.ds-radius { height: 4.5rem; background: var(--of-surface-2); border: 1.5px solid var(--of-primary); }
+.ds-shadow { height: 5rem; background: var(--of-surface); border-radius: var(--of-radius-3); }
+.ds-tile { display: flex; flex-direction: column; gap: 0.5rem; }
+.ds-tile small { color: var(--of-text-2); }
+.ds-logo { display: grid; place-items: center; min-height: 8.5rem; padding: 1.5rem; border-radius: var(--of-radius-3); border: 1px solid var(--of-line); }
+.ds-logo img { max-width: 100%; height: 2.5rem; }
+.ds-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; }
+.ds-icons button { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.875rem 0.25rem 0.625rem; border: 1px solid var(--of-line); border-radius: var(--of-radius-3); background: var(--of-surface); color: var(--of-text-2); font: 400 0.6875rem/1 var(--of-font-mono); cursor: pointer; }
+.ds-icons button:hover { border-color: var(--of-text-3); }
+.ds-icons svg { width: 1.5rem; height: 1.5rem; color: var(--of-text); }
+.ds-type { display: grid; grid-template-columns: 7rem 1fr auto; gap: 1rem; align-items: baseline; padding: 0.75rem 1rem; border-bottom: 1px solid var(--of-line); }
+.ds-type:last-child { border-bottom: 0; }
+.ds-type code { color: var(--of-text-3); white-space: nowrap; }
+.ds-type p { color: var(--of-text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ds-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); padding: 0.5rem 0.875rem; border-radius: 999px; background: var(--of-sarang-900); color: var(--of-sarang-50); font: 500 0.8125rem/1.125rem var(--of-font-body); opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s; z-index: 40; border: 1px solid var(--of-sarang-700); }
+.ds-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.ds-pager { display: flex; justify-content: space-between; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--of-line); }
+
+@media (max-width: 900px) {
+  .ds-shell { grid-template-columns: minmax(0, 1fr); }
+  .ds-top { display: flex; }
+  .ds-side { position: fixed; inset: 0 auto 0 0; width: 17rem; z-index: 30; transform: translateX(-100%); transition: transform 0.2s; }
+  .ds-side.is-open { transform: none; box-shadow: var(--of-shadow-2); }
+  .ds-main { padding: 1.5rem 1rem 4rem; }
+  .ds-scale { grid-template-columns: repeat(4, 1fr); }
+  .ds-type { grid-template-columns: 1fr; gap: 0.25rem; }
+  .ds-type p { white-space: normal; }
+  .ds-space { grid-template-columns: 5rem 3rem 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .ds-side, .ds-toast { transition: none; }
+}
+@media print {
+  .ds-side, .ds-top, .ds-toast, .ds-pager { display: none; }
+  .ds-shell { display: block; }
+  .ds-page[hidden] { display: flex !important; }
+}
+.of-nav a[hidden], .ds-group[hidden] { display: none; }
+.ds-page { scroll-margin-top: 5rem; }
+.ds-phone { width: 22.5rem; max-width: 100%; margin: 0 auto; border: 1px solid var(--of-line); border-radius: 1.75rem; background: var(--of-bg); overflow: hidden; display: flex; flex-direction: column; }
+.ds-phone-body { position: relative; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-height: 9rem; }
+.ds-phone-body .of-fab { position: absolute; right: 1rem; bottom: 1rem; }
+.ds-stage { display: grid; place-items: center; padding: 1.5rem; border-radius: var(--of-radius-3); background: color-mix(in srgb, var(--of-sarang-900) 45%, var(--of-bg)); }
+.ds-side > * { flex: none; }

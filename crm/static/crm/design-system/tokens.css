@@ -1,0 +1,147 @@
+/* OneFlow design tokens v1.0. Sumber utama: ubah di sini, bukan di komponen. */
+:root {
+  /* Sarang: Netral hangat. Dasar halaman, garis, teks, dan tombol utama. */
+  --of-sarang-50: #FBF8F1;
+  --of-sarang-100: #F4EEE1;
+  --of-sarang-200: #E8DECB;
+  --of-sarang-300: #D4C5AB;
+  --of-sarang-400: #B09E84;
+  --of-sarang-500: #7F6D58;
+  --of-sarang-600: #6B5A47;
+  --of-sarang-700: #523F2E;
+  --of-sarang-800: #3B2412;
+  --of-sarang-900: #22140A;
+  --of-sarang-950: #1A0F07;
+  /* Madu: Aksen. Sorotan, fokus, grafik, dan status menunggu. */
+  --of-madu-50: #FFF8EB;
+  --of-madu-100: #FEECC7;
+  --of-madu-200: #FCD68A;
+  --of-madu-300: #F7BB4D;
+  --of-madu-400: #E89C1C;
+  --of-madu-500: #D07F0E;
+  --of-madu-600: #B8650A;
+  --of-madu-700: #8F4D0C;
+  --of-madu-800: #713F12;
+  --of-madu-900: #5C3413;
+  --of-madu-950: #351A06;
+  /* Herbal: Warna kedua. Status berhasil dan stok aman. */
+  --of-herbal-50: #F2F7EC;
+  --of-herbal-100: #E1EDD5;
+  --of-herbal-200: #C5DCAE;
+  --of-herbal-300: #A1C57F;
+  --of-herbal-400: #7EAB58;
+  --of-herbal-500: #5C8A3C;
+  --of-herbal-600: #4A7230;
+  --of-herbal-700: #3A5927;
+  --of-herbal-800: #304822;
+  --of-herbal-900: #293D1F;
+  --of-herbal-950: #13210D;
+  /* Bata: Bahaya. Ditolak, kedaluwarsa, dan hapus. */
+  --of-bata-50: #FCEFEC;
+  --of-bata-100: #F8D9D3;
+  --of-bata-200: #EFB1A6;
+  --of-bata-300: #E38574;
+  --of-bata-400: #D25F4B;
+  --of-bata-500: #B93A2B;
+  --of-bata-600: #9C2F22;
+  --of-bata-700: #7D261C;
+  --of-bata-800: #5F1E17;
+  --of-bata-900: #451712;
+  --of-bata-950: #260B08;
+
+  /* Peran warna, mode terang */
+  --of-bg: var(--of-sarang-50); /* Dasar halaman */
+  --of-surface: #FFFFFF; /* Permukaan kartu */
+  --of-surface-2: var(--of-sarang-100); /* Permukaan kedua */
+  --of-line: var(--of-sarang-200); /* Garis */
+  --of-text: var(--of-sarang-900); /* Teks utama */
+  --of-text-2: var(--of-sarang-600); /* Teks kedua */
+  --of-text-3: var(--of-sarang-500); /* Teks ketiga */
+  --of-primary: var(--of-sarang-800); /* Tombol utama */
+  --of-on-primary: #FFFFFF; /* Teks di tombol utama */
+  --of-accent: var(--of-madu-400); /* Aksen */
+  --of-link: var(--of-madu-700); /* Tautan */
+  --of-focus: var(--of-madu-400); /* Cincin fokus */
+  --of-success: var(--of-herbal-600); /* Berhasil */
+  --of-warning: var(--of-madu-700); /* Peringatan */
+  --of-danger: var(--of-bata-500); /* Bahaya */
+  --of-success-bg: var(--of-herbal-50);
+  --of-warning-bg: var(--of-madu-50);
+  --of-danger-bg: var(--of-bata-50);
+  --of-icon-duo: var(--of-madu-400);
+  --of-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23FFFFFF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* Centang di kotak centang */
+  --of-role-sales: var(--of-madu-400);
+  --of-role-gudang: var(--of-madu-600);
+  --of-role-manajer: var(--of-herbal-500);
+
+  /* Huruf */
+  --of-font-head: 'Sora', sans-serif;
+  --of-font-body: 'Inter', system-ui, sans-serif;
+  --of-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Jarak, kelipatan 4 px */
+  --of-space-1: 0.25rem; /* 4 px */
+  --of-space-2: 0.5rem; /* 8 px */
+  --of-space-3: 0.75rem; /* 12 px */
+  --of-space-4: 1rem; /* 16 px */
+  --of-space-5: 1.5rem; /* 24 px */
+  --of-space-6: 2rem; /* 32 px */
+  --of-space-7: 3rem; /* 48 px */
+  --of-space-8: 4rem; /* 64 px */
+
+  /* Sudut */
+  --of-radius-1: 0.375rem; /* Kecil, 6 px: Lencana, kotak centang */
+  --of-radius-2: 0.625rem; /* Kontrol, 10 px: Tombol, isian */
+  --of-radius-3: 0.875rem; /* Sedang, 14 px: Menu, kartu kecil */
+  --of-radius-4: 1.25rem; /* Kartu, 20 px: Kartu, dialog */
+  --of-radius-5: 1.75rem; /* Besar, 28 px: Panel halaman masuk */
+  --of-radius-6: 999px; /* Penuh: Pil, avatar */
+
+  /* Tinggi tombol dan isian */
+  --of-control-sm: 2rem; /* 32 px */
+  --of-control-md: 2.5rem; /* 40 px */
+  --of-control-lg: 3rem; /* 48 px */
+
+  /* Ketinggian */
+  --of-shadow-1: 0 4px 12px rgb(34 20 10 / 0.12); /* Menu */
+  --of-shadow-2: 0 16px 40px rgb(34 20 10 / 0.16); /* Dialog */
+}
+
+/* Mode gelap: kelas .dark di <html> */
+.dark {
+  --of-bg: var(--of-sarang-950);
+  --of-surface: var(--of-sarang-900);
+  --of-surface-2: #2E1D10;
+  --of-line: var(--of-sarang-800);
+  --of-text: var(--of-sarang-50);
+  --of-text-2: var(--of-sarang-300);
+  --of-text-3: var(--of-sarang-400);
+  --of-primary: var(--of-madu-300);
+  --of-on-primary: var(--of-sarang-900);
+  --of-accent: var(--of-madu-400);
+  --of-link: var(--of-madu-300);
+  --of-focus: var(--of-madu-300);
+  --of-success: var(--of-herbal-300);
+  --of-warning: var(--of-madu-300);
+  --of-danger: var(--of-bata-300);
+  --of-success-bg: var(--of-herbal-900);
+  --of-warning-bg: var(--of-madu-900);
+  --of-danger-bg: var(--of-bata-900);
+  --of-icon-duo: var(--of-madu-300);
+  --of-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%2322140A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --of-shadow-1: 0 4px 12px rgb(0 0 0 / 0.4);
+  --of-shadow-2: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+@font-face {
+  font-family: 'Sora';
+  src: url('fonts/sora.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}

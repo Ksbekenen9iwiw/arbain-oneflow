@@ -12,7 +12,7 @@ from django.contrib.auth.models import Group, User
 from django.core.management import call_command
 from django.db import connection, transaction
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -153,3 +153,9 @@ def healthz(request):
     except Exception:
         return JsonResponse({'ok': False}, status=503)
     return JsonResponse({'ok': True})
+
+
+@require_GET
+def design_system(request):
+    """The design system reference: static, no data, open without signing in."""
+    return render(request, 'crm/design_system.html')
