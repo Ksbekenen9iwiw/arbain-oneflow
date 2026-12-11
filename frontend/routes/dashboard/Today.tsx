@@ -12,9 +12,8 @@ import { Layout, LayoutContent } from "@/kit";
 import { List, ListItem } from "@/kit";
 import { Icon } from "@/kit";
 import { IconButton } from "@/kit";
-import { IconAlertCircle, IconAlertTriangle, IconCalendar, IconClockAlert, IconClose, IconFlag, IconRefresh, IconSample, IconSliders, IconStore, IconTarget } from "@/icons";
+import { IconClose, IconRefresh, IconSliders, IconTarget } from "@/icons";
 import { Card, StatGrid, StatTile } from "@/kit";
-import { Grid, GridSpan } from "@/kit";
 import { ProgressBar } from "@/kit";
 import { Selector } from "@/kit";
 import { proportional } from "@/kit";
@@ -29,6 +28,7 @@ import {
   Link,
   PageHeader,
   DataTable,
+  Table,
   Status,
   Fact,
   Banner,
@@ -50,7 +50,6 @@ import { useApp, useQueryState } from "../../router";
 import { useDelayedBusy } from "../../RequestFeedback";
 import { RollingNumber } from "../../continuity";
 import SalesSummary from "./SalesSummary";
-import ConsignmentShare from "./ConsignmentShare";
 import VisitPlan from "./VisitPlan";
 import StockHealth from "./StockHealth";
 import { cx } from "@/utils/cx";
@@ -271,95 +270,6 @@ export default function Today() {
     if (isNarrow) setNarrowAlarmOpen(true);
     else setAlarmPanelState("shown");
   };
-  const analytics = manager && (
-    <Grid columns={isNarrow ? 1 : 3} gap={4}>
-      <GridSpan columns={isNarrow ? 1 : 2}>
-        <Card padding={4}>
-          <Suspense fallback={<ChartSkeleton />}>
-            <ShipmentTrend
-              days={m.shipment_days}
-              today={page.today}
-              defaultPeriod="month"
-            />
-          </Suspense>
-        </Card>
-      </GridSpan>
-      <Card padding={4}>
-        <VStack gap={5}>
-          <VStack gap={3}>
-            <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
-              <Heading level={3} accessibilityLevel={2}>
-                Target bulanan
-              </Heading>
-              {d.target_form && (
-                <IconButton
-                  label="Atur target bulanan"
-                  tooltip="Atur target bulanan"
-                  icon={<Icon icon={IconSliders} />}
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setTarget(true)}
-                />
-              )}
-            </HStack>
-            <Text type="supporting">{monthLabel}</Text>
-            {goal.achievement_percent != null ? (
-              <>
-                <HStack hAlign="between" wrap="wrap" gap={2}>
-                  <Text size="2xl" weight="bold" hasTabularNumbers data-figure>
-                    {pct(goal.achievement_percent)}
-                  </Text>
-                  <Text type="supporting">
-                    dari {money(goal.target_rupiah)}
-                  </Text>
-                </HStack>
-                <ProgressBar
-                  label="Capaian target bulan ini"
-                  isLabelHidden
-                  value={Math.min(100, goal.achievement_percent)}
-                  variant={
-                    goal.achievement_percent >= 100 ? "success" : "accent"
-                  }
-                />
-              </>
-            ) : (
-              <Text color="secondary">
-                {goal.is_complete
-                  ? "Target Rp 0; persentase tidak dihitung."
-                  : page.role === "SALES"
-                    ? "Target bulan ini belum ditetapkan. Hubungi manajer."
-                    : "Target belum lengkap. Atur target setiap sales untuk melihat capaian tim."}
-              </Text>
-            )}
-            <HStack gap={2} wrap="wrap">
-              <Button
-                size="sm"
-                variant="secondary"
-                href={ordersUrl("SHIPPED", true)}
-                label="Pesanan terkirim bulan ini"
-                tooltip="Lihat pesanan terkirim bulan ini"
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Rincian target"
-                aria-expanded={showTargets}
-                aria-controls="target-details"
-                onClick={() => {
-                  setShowTargets((v) => !v);
-                  requestAnimationFrame(() =>
-                    document
-                      .getElementById("target-details")
-                      ?.scrollIntoView({ block: "nearest" }),
-                  );
-                }}
-              />
-            </HStack>
-          </VStack>
-        </VStack>
-      </Card>
-    </Grid>
-  );
   // Astryx Table bleeds through the inherited bottom padding. Reserve that
   // padding within each table section so the next section retains its gap.
   const hasTarget = goal?.achievement_percent != null;
@@ -1105,129 +1015,204 @@ export default function Today() {
       <VisitWeeks weeks={d.visit_weeks} />
     </Suspense>
   );
-  const teamPeak = Math.max(
-    1,
-    ...teamRows.map((person: Row) => person.late + person.today),
+  const consignmentBySales = new Map<string, { sold: number; placed: number }>();
+  for (const outlet of (d.consignment_outlets || []) as Row[]) {
+    const key = String(outlet.sales_id || "");
+    const sum = consignmentBySales.get(key) || { sold: 0, placed: 0 };
+    sum.sold += Number(outlet.total_sold || 0);
+    // "Dititipkan" is what was sold plus what is still on the shelf.
+    sum.placed += Number(outlet.total_sold || 0) + Number(outlet.total_on_display || 0);
+    consignmentBySales.set(key, sum);
+  }
+  const targetBySales = new Map<string, Row>(
+    (m.sales_rows || []).map((row: Row) => [String(row.sales_id), row]),
   );
-  const teamStats = manager && (
-    <div className="grid gap-3 md:grid-cols-2">
-      <SalesSummary
-        id="team"
-        late={lateActivities}
-        today={todayActivities}
-        onOpen={(mode) => focusQueue("activities", mode)}
-      />
-      <Suspense fallback={<ChartSkeleton />}>
-        <SalesWeek agenda={agenda} today={page.today} />
-      </Suspense>
-    </div>
-  );
+  const recapRows: Row[] = teamRows.map((person: Row) => ({
+    ...person,
+    ...(consignmentBySales.get(person.id) || { sold: 0, placed: 0 }),
+    target: targetBySales.get(person.id),
+  }));
+  const recapTable: Row[] =
+    recapRows.length > 1
+      ? [
+          {
+            id: "team",
+            name: "Seluruh tim",
+            isTotal: true,
+            late: recapRows.reduce((sum, row) => sum + row.late, 0),
+            today: recapRows.reduce((sum, row) => sum + row.today, 0),
+            sold: recapRows.reduce((sum, row) => sum + row.sold, 0),
+            placed: recapRows.reduce((sum, row) => sum + row.placed, 0),
+            target: goal && {
+              target_set: goal.is_complete,
+              achievement_percent: goal.achievement_percent,
+              target_rupiah: goal.target_rupiah,
+            },
+          },
+          ...recapRows,
+        ]
+      : recapRows;
+  const strong = (row: Row) => row.isTotal && "font-semibold";
   const teamRecap = manager && (
-    <VStack gap={3} id="team-recap" className="oneflow-panel">
+    <VStack gap={3} id="team-recap">
       <HStack gap={3} wrap="wrap" vAlign="center" hAlign="between">
         <Heading level={2}>Rekap tim</Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <Selector
-            label="Cakupan sales"
-            isLabelHidden
-            width="12rem"
-            value={d.selected_sales}
-            options={[{ value: "", label: "Seluruh tim" }, ...d.sales_options]}
-            isDisabled={delayedBusy}
-            onChange={(sales) => void navigate(dashboardUrl({ sales }))}
+          <Button
+            size="sm"
+            variant="secondary"
+            label="Rincian target"
+            aria-expanded={showTargets}
+            aria-controls="target-details"
+            onClick={() => {
+              setShowTargets((v) => !v);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById("target-details")
+                  ?.scrollIntoView({ block: "nearest" }),
+              );
+            }}
           />
-          {requestedQueue === "overview" && (
-            <Button
-              label="Lihat daftar kerja"
+          {d.target_form && (
+            <IconButton
+              label="Atur target bulanan"
+              tooltip="Atur target bulanan"
+              icon={<Icon icon={IconSliders} />}
               size="sm"
               variant="secondary"
-              onClick={() => focusQueue("activities", "all")}
+              onClick={() => setTarget(true)}
             />
           )}
         </HStack>
       </HStack>
-      <DataTable
-        title="Rekap tim"
-        rows={teamRows}
-        empty={<Empty title="Belum ada Sales aktif" />}
-        columns={[
-          { key: "name", header: "Sales" },
-          {
-            key: "load",
-            header: "Perlu dikerjakan",
-            width: proportional(2, { minWidth: 160 }),
-            renderCell: (person) => (
-              <div
-                className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-chart-track"
-                role="img"
-                aria-label={`${person.late} terlambat, ${person.today} hari ini`}
-              >
-                {person.late > 0 && (
-                  <span
-                    className="h-full bg-text-error-primary"
-                    style={{ flexGrow: person.late }}
-                  />
-                )}
-                {person.today > 0 && (
-                  <span
-                    className="h-full bg-chart-2-active"
-                    style={{ flexGrow: person.today }}
-                  />
-                )}
+      {recapTable.length ? (
+        <Table
+          aria-label="Rekap tim"
+          data={recapTable}
+          idKey="id"
+          columns={[
+            {
+              key: "name",
+              header: "Sales",
+              width: proportional(2, { minWidth: 120 }),
+              renderCell: (row) => <span className={cx(strong(row))}>{row.name}</span>,
+            },
+            {
+              key: "late",
+              header: "Terlambat",
+              align: "end",
+              width: 110,
+              renderCell: (row) => (
                 <span
-                  className="h-full"
-                  style={{ flexGrow: teamPeak - person.late - person.today }}
-                />
-              </div>
-            ),
-          },
-          {
-            key: "late",
-            header: "Terlambat",
-            align: "end",
-            renderCell: (person) => (
-              <span
-                className={cx(
-                  "tabular-nums",
-                  person.late > 0 && "text-text-error-primary",
-                )}
-              >
-                {person.late}
-              </span>
-            ),
-          },
-          { key: "today", header: "Hari ini", align: "end" },
-          {
-            key: "action",
-            header: "Tindakan",
-            renderCell: (person) => (
-              <Button
-                size="sm"
-                variant="secondary"
-                label="Lihat agenda"
-                href={dashboardUrl({
-                  sales: person.id,
-                  view: "activities",
-                  schedule: "all",
-                  activities: "limited",
-                })}
-              />
-            ),
-          },
-        ]}
-      />
+                  className={cx(
+                    "tabular-nums",
+                    strong(row),
+                    row.late > 0 && "text-text-error-primary",
+                  )}
+                >
+                  {quantity(row.late)}
+                </span>
+              ),
+            },
+            {
+              key: "today",
+              header: "Hari ini",
+              align: "end",
+              width: 100,
+              renderCell: (row) => (
+                <span className={cx("tabular-nums", strong(row))}>{quantity(row.today)}</span>
+              ),
+            },
+            {
+              key: "sold",
+              header: "Titip jual terjual",
+              align: "end",
+              width: proportional(2, { minWidth: 220 }),
+              renderCell: (row) =>
+                row.placed > 0 ? (
+                  <span className={cx("inline-flex justify-end gap-3 tabular-nums", strong(row))}>
+                    <span>{quantity(row.sold)}</span>
+                    <span className="text-text-tertiary">dari {quantity(row.placed)}</span>
+                    <span className="w-10 text-end">{Math.round((row.sold / row.placed) * 100)}%</span>
+                  </span>
+                ) : (
+                  <span className="text-text-tertiary">—</span>
+                ),
+            },
+            {
+              key: "target",
+              header: `Target ${monthLabel}`,
+              width: proportional(2, { minWidth: 150 }),
+              renderCell: (row) => (
+                <span className={cx("text-text-secondary", strong(row))}>
+                  {!row.target?.target_set
+                    ? "Belum diatur"
+                    : row.target.achievement_percent != null
+                      ? `${pct(row.target.achievement_percent)} tercapai`
+                      : money(row.target.target_rupiah)}
+                </span>
+              ),
+            },
+            {
+              key: "action",
+              header: "",
+              align: "end",
+              width: 140,
+              renderCell: (row) =>
+                row.isTotal ? null : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    label="Lihat agenda"
+                    href={dashboardUrl({
+                      sales: row.id,
+                      view: "activities",
+                      schedule: "all",
+                      activities: "limited",
+                    })}
+                  />
+                ),
+            },
+          ]}
+        />
+      ) : (
+        <Empty title="Belum ada Sales aktif" />
+      )}
     </VStack>
   );
   const priorityItems = [
+    manager &&
+      lateActivities > 0 && {
+        label: `${quantity(lateActivities)} kunjungan terlambat`,
+        detail: [
+          ...teamRows
+            .filter((person: Row) => person.late > 0)
+            .map((person: Row) => `${person.name} ${quantity(person.late)}`),
+          `${quantity(todayActivities)} kunjungan hari ini`,
+        ].join(" · "),
+        urgent: true,
+        action: "Lihat daftar kerja",
+        run: () => focusQueue("activities", "late"),
+      },
     !sales &&
       stockConflicts > 0 && {
         label: `${quantity(stockConflicts)} konflik stok`,
         action: "Tinjau konflik",
+        urgent: true,
         href: "/stock/?filter=conflict",
       },
     !sales &&
       lowStock > 0 && {
         label: `${quantity(lowStock)} produk menipis`,
+        detail: [
+          ...((d.low_stock_products || []) as Row[]).map(
+            (product) =>
+              `${product.name} (${quantity(product.available)} dari minimum ${quantity(product.min_stock)} ${product.unit})`,
+          ),
+          ...(lowStock > (d.low_stock_products || []).length && (d.low_stock_products || []).length
+            ? [`dan ${quantity(lowStock - d.low_stock_products.length)} lainnya`]
+            : []),
+        ].join(" · "),
         action: "Periksa produk",
         href: "/stock/?filter=low&status=active",
       },
@@ -1251,6 +1236,7 @@ export default function Today() {
       alertCount > 0 && {
         label: `${quantity(alertCount)} alarm bahan baku`,
         action: "Buka alarm",
+        urgent: hasCriticalAlert,
         run: openAlarm,
       },
     manager &&
@@ -1259,7 +1245,23 @@ export default function Today() {
         action: "Baca arahan",
         run: openAlarm,
       },
-  ].filter((item) => item !== false);
+    manager &&
+      !!d.target_form &&
+      !!goal &&
+      !goal.is_complete && {
+        label: `Target ${monthLabel} belum lengkap`,
+        detail: "Atur target setiap sales untuk melihat capaian tim.",
+        action: "Atur target",
+        run: () => setTarget(true),
+      },
+  ].filter((item) => !!item) as {
+    label: string;
+    action: string;
+    detail?: string;
+    urgent?: boolean;
+    href?: string;
+    run?: () => void;
+  }[];
   const salesFollowUp = sales &&
     queue === "activities" &&
     (additionalRecommendations.length > 0 ||
@@ -1388,7 +1390,7 @@ export default function Today() {
                     <Button
                       width={isMobile ? "100%" : undefined}
                       label={`Tinjau keputusan (${quantity(d.sample_tasks.length)})`}
-                      variant="primary"
+                      variant="secondary"
                       onClick={() => focusQueue("samples")}
                     />
                   )}
@@ -1397,7 +1399,7 @@ export default function Today() {
                     label={
                       warehouse ? "Buka pesanan siap kirim" : "Buat pesanan"
                     }
-                    variant={warehouse ? "primary" : "secondary"}
+                    variant="primary"
                     href={
                       warehouse
                         ? ordersUrl("CONFIRMED")
@@ -1436,9 +1438,6 @@ export default function Today() {
             data-oneflow-scroll
           >
             <VStack gap={sales ? 4 : 6}>
-              {teamStats}
-              {teamRecap}
-              {manager && requestedQueue !== "overview" && workQueue}
               {sales && (
                 <div className="grid gap-3 md:grid-cols-2">
                   <SalesSummary
@@ -1462,61 +1461,94 @@ export default function Today() {
                   <SalesWeek agenda={agenda} today={page.today} />
                 </Suspense>
               )}
-              {priorityItems.length > 0 && (
-                <VStack gap={2}>
-                  <Heading level={2}>Perlu ditangani</Heading>
-                  <StatGrid>
-                    {priorityItems.map((item) => {
-                      const [count, ...noun] = item.label.split(" ");
-                      const urgent =
-                        item.action === "Tinjau konflik" ||
-                        (item.action === "Buka alarm" && hasCriticalAlert);
-                      const text = noun.join(" ");
-                      return (
-                        <StatTile
-                          key={item.label}
-                          icon={
-                            item.action === "Baca arahan"
-                              ? IconFlag
-                              : item.action === "Tinjau sampel"
-                                ? IconSample
-                                : item.action === "Tinjau outlet"
-                                  ? IconStore
-                                  : urgent
-                                    ? IconAlertCircle
-                                    : IconAlertTriangle
-                          }
-                          tone={
-                            urgent
-                              ? "danger"
-                              : item.action === "Baca arahan" ||
-                                  item.action === "Tinjau sampel"
-                                ? "accent"
-                                : "warning"
-                          }
-                          label={text.charAt(0).toUpperCase() + text.slice(1)}
-                          value={count}
-                          action={item.action}
-                          href={
-                            item.href
-                              ? withReturn(item.href, page.url)
-                              : undefined
-                          }
-                          onClick={item.run}
-                        />
-                      );
-                    })}
-                  </StatGrid>
+              {(manager || priorityItems.length > 0) && (
+                <VStack gap={3}>
+                  <HStack gap={3} wrap="wrap" vAlign="center" hAlign="between">
+                    <Heading level={2}>Perlu ditangani</Heading>
+                    {manager && (
+                      <Selector
+                        label="Cakupan sales"
+                        isLabelHidden
+                        width="12rem"
+                        value={d.selected_sales}
+                        options={[{ value: "", label: "Seluruh tim" }, ...d.sales_options]}
+                        isDisabled={delayedBusy}
+                        onChange={(sales) => void navigate(dashboardUrl({ sales }))}
+                      />
+                    )}
+                  </HStack>
+                  {priorityItems.length > 0 ? (
+                    <ul className="divide-y divide-separator-border rounded-2xl border border-border-button-default">
+                      {priorityItems.map((item) => {
+                        const counted = /^[\d.]+ /.test(item.label);
+                        const [count, ...noun] = item.label.split(" ");
+                        const text = counted ? noun.join(" ") : item.label;
+                        return (
+                          <li
+                            key={item.label}
+                            className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+                          >
+                            <span
+                              className={cx(
+                                "w-8 shrink-0 text-end text-headline-medium tabular-nums",
+                                item.urgent ? "text-text-error-primary" : "text-text-primary",
+                              )}
+                            >
+                              {counted ? count : ""}
+                            </span>
+                            <span className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+                              <span className="text-body-medium text-text-primary">
+                                {text.charAt(0).toUpperCase() + text.slice(1)}
+                              </span>
+                              {item.detail && (
+                                <span className="text-body-regular text-text-secondary">
+                                  {item.detail}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              label={item.action}
+                              href={item.href ? withReturn(item.href, page.url) : undefined}
+                              onClick={item.run}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="flex items-center gap-2.5 text-body-regular text-text-secondary">
+                      <span className="size-2 shrink-0 rounded-full bg-text-success-primary" aria-hidden />
+                      Tidak ada yang perlu ditangani. {quantity(todayActivities)} kunjungan dijadwalkan hari ini.
+                    </p>
+                  )}
                 </VStack>
               )}
+              {teamRecap}
+              {manager && requestedQueue !== "overview" && workQueue}
               {salesOverview}
               {sales && visitWeeks}
               {manager && (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {visitWeeks}
-                  {(d.consignment_outlets || []).length > 0 && (
-                    <ConsignmentShare outlets={d.consignment_outlets} />
+                <div className="grid gap-x-12 gap-y-8 md:grid-cols-2">
+                  {(d.visit_weeks || []).length > 0 && (
+                    <Suspense fallback={<ChartSkeleton />}>
+                      <VisitWeeks weeks={d.visit_weeks} plain />
+                    </Suspense>
                   )}
+                  <VStack gap={2} hAlign="start">
+                    <div className="w-full">
+                      <Suspense fallback={<ChartSkeleton />}>
+                        <ShipmentTrend
+                          days={m.shipment_days}
+                          today={page.today}
+                          defaultPeriod="month"
+                          plain
+                        />
+                      </Suspense>
+                    </div>
+                    <Link href={ordersUrl("SHIPPED", true)}>Pesanan terkirim bulan ini</Link>
+                  </VStack>
                 </div>
               )}
               {warehouse && (
@@ -1572,16 +1604,6 @@ export default function Today() {
               )}
               {warehouse && workQueue}
               {salesFollowUp}
-              {manager &&
-                ((m.shipment_days || []).some(
-                  (day: Row) => Number(day.order_count) > 0,
-                ) ? (
-                  analytics
-                ) : (
-                  <Collapsible trigger="Capaian tim" defaultIsOpen={false}>
-                    {analytics}
-                  </Collapsible>
-                ))}
               {manager && targets}
               {!sales && (
                 <Collapsible

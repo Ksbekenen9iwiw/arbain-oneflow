@@ -68,6 +68,12 @@ class DesktopWorkflowTests(TestCase):
         self.assertContains(response, 'Stok habis')
         self.assertEqual(response.context['stock_summary']['product_count'], 2)
 
+    def test_manager_dashboard_names_the_low_stock_products(self):
+        self.assertNotIn('low_stock_products', self.client.get('/').context)
+        self.client.force_login(self.manager)
+        sent = self.client.get('/').context['low_stock_products']
+        self.assertEqual(sent, [{'name': self.low.name, 'available': 0, 'min_stock': self.low.min_stock, 'unit': self.low.unit}])
+
     def test_agenda_includes_overdue_visits_without_exposing_other_sales(self):
         due = timezone.localdate() - timedelta(days=2)
         own = Activity.objects.create(customer=self.customer, sales=self.sales, scheduled_date=due)

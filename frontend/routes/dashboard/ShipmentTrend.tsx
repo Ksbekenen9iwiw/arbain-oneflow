@@ -48,11 +48,14 @@ function ShipmentTrendInner({
   today,
   defaultPeriod = "month",
   compact = false,
+  plain = false,
 }: {
   days: Row[];
   today: string;
   defaultPeriod?: "30" | "month";
   compact?: boolean;
+  /** A page section: level 2 heading, no full-screen copy. */
+  plain?: boolean;
 }) {
   const [period, setPeriod] = useQueryState("period", defaultPeriod),
     [table, setTable] = useState(false);
@@ -80,9 +83,9 @@ function ShipmentTrendInner({
   });
   const shownTotal = useCountUp(Number(total));
   return (
-    <VStack gap={2} ref={chartRef}>
-      <HStack hAlign="between" gap={2} vAlign="center" wrap="wrap" className="pe-9">
-        <Heading level={3} accessibilityLevel={2}>
+    <VStack gap={plain ? 3 : 2} ref={chartRef}>
+      <HStack hAlign="between" gap={2} vAlign="center" wrap="wrap" className={plain ? undefined : "pe-9"}>
+        <Heading level={plain ? 2 : 3} accessibilityLevel={2}>
           Nilai barang terkirim
         </Heading>
         <SegmentedControl
@@ -284,6 +287,7 @@ function ShipmentTrendInner({
 }
 
 export default function ShipmentTrend(props: Parameters<typeof ShipmentTrendInner>[0]) {
+  if (props.plain) return <ShipmentTrendInner {...props} />;
   return (
     <Expandable title="Nilai barang terkirim" flush>
       <ShipmentTrendInner {...props} />
