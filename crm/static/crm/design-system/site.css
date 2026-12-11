@@ -112,3 +112,8 @@ pre.ds-code { padding: 1rem 1.25rem; border-radius: var(--of-radius-3); overflow
 }
 .of-nav a[hidden], .ds-group[hidden] { display: none; }
 .ds-page { scroll-margin-top: 5rem; }
+.ds-phone { width: 22.5rem; max-width: 100%; margin: 0 auto; border: 1px solid var(--of-line); border-radius: 1.75rem; background: var(--of-bg); overflow: hidden; display: flex; flex-direction: column; }
+.ds-phone-body { position: relative; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-height: 9rem; }
+.ds-phone-body .of-fab { position: absolute; right: 1rem; bottom: 1rem; }
+.ds-stage { display: grid; place-items: center; padding: 1.5rem; border-radius: var(--of-radius-3); background: color-mix(in srgb, var(--of-sarang-900) 45%, var(--of-bg)); }
+.ds-side > * { flex: none; }

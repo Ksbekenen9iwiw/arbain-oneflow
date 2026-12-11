@@ -70,14 +70,23 @@
   });
 
   let timer;
-  const copy = (text, label) => {
-    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-    toast.textContent = "Disalin: " + label;
+  const say = (text, ms) => {
+    toast.textContent = text;
     toast.classList.add("is-on");
     clearTimeout(timer);
-    timer = setTimeout(() => toast.classList.remove("is-on"), 1400);
+    timer = setTimeout(() => toast.classList.remove("is-on"), ms);
+  };
+  const copy = (text, label) => {
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+    say("Disalin: " + label, 1400);
   };
   document.addEventListener("click", (event) => {
+    const open = event.target.closest("[data-open]");
+    if (open) return document.getElementById(open.dataset.open).showModal();
+    const close = event.target.closest("dialog [data-close]");
+    if (close) return close.closest("dialog").close();
+    const demo = event.target.closest("[data-toast]");
+    if (demo) return say(demo.dataset.toast, 4000);
     const value = event.target.closest("[data-copy]");
     if (value) return copy(value.dataset.copy, value.dataset.copy);
     const code = event.target.closest("[data-copy-code]");
