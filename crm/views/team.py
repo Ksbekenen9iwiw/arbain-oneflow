@@ -157,5 +157,7 @@ def healthz(request):
 
 @require_GET
 def design_system(request):
-    """The design system reference: static, no data, open without signing in."""
-    return render(request, 'crm/design_system.html')
+    """The design system reference: the app's own components, no data, open without signing in."""
+    from crm.frontend import assets
+    return render(request, 'crm/design_system.html',
+                  {'frontend_assets': assets('frontend/design-system/main.tsx')})

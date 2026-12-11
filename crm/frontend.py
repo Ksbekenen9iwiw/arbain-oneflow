@@ -131,12 +131,11 @@ def encode(value, role):
     return [encode(item, role) for item in value]
 
 
-def assets():
+def assets(entry_key='frontend/main.tsx'):
     manifest_path = settings.BASE_DIR / 'crm/static/crm/react/.vite/manifest.json'
     if not manifest_path.exists():
         return {'js': '', 'css': [], 'preload': []}
     manifest = json.loads(manifest_path.read_text())
-    entry_key = 'frontend/main.tsx'
     prefix = settings.STATIC_URL + 'crm/react/'
     css, preload, visited = [], [], set()
 

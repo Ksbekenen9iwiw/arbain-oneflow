@@ -8,7 +8,7 @@ Project-specific guidance for AI coding agents.
 - Brand values come from the design system: `frontend/styles/globals.css` imports `crm/static/crm/design-system/tokens.css`, and `frontend/styles/oneflow.css` points the BoardUI tokens at its `--of-*` variables (neutral = Sarang, accent = Madu, red = Bata, green/lime = Herbal, Sora for titles, Inter for the rest). Change a colour, font, radius or control height in `tokens.css`, never in `oneflow.css` or a component.
 - Icons are Rune Icons duotone from `@/icons` (`IconSearch`, passed as component references). This replaces the `@remixicon/react` rule below. The second tone is `--icon-duo`.
 - Dark mode is the `.dark` class on `<html>`, managed by `frontend/ThemeSwitch.tsx`.
-- The design system reference is served at `/design-system/` (`crm/templates/crm/design_system.html`, files in `crm/static/crm/design-system/`). `tokens.css` there is the source of truth for brand values (Tiga Sel logo, Sarang/Madu/Herbal/Bata scales, Sora + Inter). Its component pages (`components.css`, `of-*` classes) do not show the app's real components yet.
+- The design system reference at `/design-system/` is a second Vite entry (`frontend/design-system/`) that renders the app's own components from `@/kit`, `@/icons` and `frontend/ui.tsx`, and reads its colour, spacing and radius tables from `tokens.css`. It has no component CSS of its own: never add lookalike markup or `of-*` classes there. When a kit component is added or its API changes, update its example on that page.
 
 
 <!-- boardui:rules:start -->

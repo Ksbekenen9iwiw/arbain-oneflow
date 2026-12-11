@@ -8,6 +8,8 @@ import {
   Banner,
   Icon,
   IconButton,
+  NavItem,
+  NavSection,
   ProgressBar,
   Tooltip,
   VisuallyHidden,
@@ -39,105 +41,6 @@ interface NavEntry {
   href: string;
   isSelected: boolean;
   tourId?: string;
-}
-
-function NavItem({
-  label,
-  hint,
-  icon: Glyph,
-  href,
-  isSelected,
-  isDisabled,
-  onClick,
-  collapsed,
-  tourId,
-}: {
-  label: string;
-  hint: string;
-  icon: IconComponent;
-  href?: string;
-  isSelected?: boolean;
-  isDisabled?: boolean;
-  onClick?: () => void;
-  collapsed: boolean;
-  tourId?: string;
-}) {
-  const className = cx(
-    "group/nav flex h-9 items-center gap-2 overflow-hidden rounded-2lg p-2 text-start outline-none",
-    "transition-[width,background-color,box-shadow] duration-300 ease-in-out",
-    "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-    collapsed ? "w-9" : "w-full",
-    isSelected
-      ? "icon-on-fill bg-linear-to-b from-accent-400 to-accent-500 shadow-nav-selected"
-      : "hover:bg-background-secondary-hover",
-    isDisabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
-  );
-  const body = (
-    <>
-      <Glyph
-        aria-hidden
-        className={cx(
-          "size-5 shrink-0 transition-transform duration-200 group-active/nav:scale-90",
-          isSelected ? "text-white" : "text-foreground-icon-secondary",
-        )}
-      />
-      <span
-        className={cx(
-          "text-body-medium whitespace-nowrap transition-opacity duration-200",
-          collapsed && "opacity-0",
-          isSelected ? "text-white" : "text-text-secondary",
-        )}
-      >
-        {label}
-      </span>
-    </>
-  );
-  const node = href ? (
-    <a
-      href={href}
-      data-tour={tourId}
-      aria-label={label}
-      aria-current={isSelected ? "page" : undefined}
-      className={className}
-    >
-      {body}
-    </a>
-  ) : (
-    <button
-      type="button"
-      data-tour={tourId}
-      aria-label={label}
-      aria-disabled={isDisabled || undefined}
-      onClick={isDisabled ? undefined : onClick}
-      className={className}
-    >
-      {body}
-    </button>
-  );
-  return (
-    <Tooltip content={collapsed ? `${label} — ${hint}` : hint} placement="end">
-      {node}
-    </Tooltip>
-  );
-}
-
-function SectionLabel({
-  children,
-  collapsed,
-}: {
-  children: ReactNode;
-  collapsed: boolean;
-}) {
-  return (
-    <span
-      className={cx(
-        "px-2 pt-3 pb-1 text-caption-1-medium whitespace-nowrap text-text-tertiary transition-opacity duration-200",
-        collapsed && "opacity-0",
-      )}
-    >
-      {children}
-    </span>
-  );
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -414,7 +317,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           {nav.map((item) => (
             <NavItem key={item.id} {...item} collapsed={collapsed} />
           ))}
-          <SectionLabel collapsed={collapsed}>Akun</SectionLabel>
+          <NavSection collapsed={collapsed}>Akun</NavSection>
           {role === "MANAGER" && (
             <NavItem
               label="Pengguna"
@@ -433,7 +336,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             isSelected={path === "/account/password/"}
             collapsed={collapsed}
           />
-          <SectionLabel collapsed={collapsed}>Bantuan</SectionLabel>
+          <NavSection collapsed={collapsed}>Bantuan</NavSection>
           <NavItem
             tourId="help"
             label="Panduan aplikasi"

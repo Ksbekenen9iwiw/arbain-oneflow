@@ -16,7 +16,7 @@ export default defineConfig({
     emptyOutDir: true,
     manifest: true,
     rolldownOptions: {
-      input: "frontend/main.tsx",
+      input: ["frontend/main.tsx", "frontend/design-system/main.tsx"],
       output: {
         // Keep rarely-changing libraries in their own cacheable chunks.
         codeSplitting: {
