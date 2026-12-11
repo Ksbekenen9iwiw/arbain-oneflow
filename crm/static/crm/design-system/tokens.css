@@ -68,7 +68,6 @@
   --of-success-bg: var(--of-herbal-50);
   --of-warning-bg: var(--of-madu-50);
   --of-danger-bg: var(--of-bata-50);
-  --of-icon-duo: var(--of-madu-400);
   --of-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23FFFFFF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* Centang di kotak centang */
   --of-role-sales: var(--of-madu-400);
   --of-role-gudang: var(--of-madu-600);
@@ -127,7 +126,6 @@
   --of-success-bg: var(--of-herbal-900);
   --of-warning-bg: var(--of-madu-900);
   --of-danger-bg: var(--of-bata-900);
-  --of-icon-duo: var(--of-madu-300);
   --of-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%2322140A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --of-shadow-1: 0 4px 12px rgb(0 0 0 / 0.4);
   --of-shadow-2: 0 16px 40px rgb(0 0 0 / 0.5);
