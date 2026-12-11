@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import F
 from django.http import QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
@@ -71,7 +72,7 @@ def _today_page(request, overrides=None, status=200):
         'sales_options': [{'value': str(s.pk), 'label': s.get_full_name() or s.username} for s in sales_options],
     }
     if role == 'WAREHOUSE':
-        from django.db.models import F, Q, Case, When, Value, IntegerField
+        from django.db.models import Q, Case, When, Value, IntegerField
         attention = Product.objects.select_related('balance').filter(
             Q(balance__on_hand__lt=F('balance__reserved')) |
             Q(is_active=True, balance__on_hand__lt=F('balance__reserved') + F('min_stock'))
@@ -86,7 +87,12 @@ def _today_page(request, overrides=None, status=200):
             dates = [date for date in (activity.scheduled_date, activity.followup_date) if date]
             activity.due = min(dates) if dates else None
         context['agenda'] = sorted(agenda, key=lambda item: (item.due is None, item.due or as_of, item.pk))
-    context['action_orders'] = list(orders_for(request.user).exclude(status='CANCELLED')) if role != 'WAREHOUSE' else []
+    # Only what the "Pesanan terkait" choice of a listed action needs; whole orders made this page ten times heavier.
+    context['action_orders'] = [
+        {'id': str(o.pk), 'customer_id': str(o.customer_id),
+         'label': f'OF-{o.pk:04d} · {o.customer.name} · {"Menunggu pengiriman" if o.status == "CONFIRMED" else o.get_status_display()}'}
+        for o in orders_for(request.user).exclude(status='CANCELLED').filter(sales=F('customer__owner'), customer_id__in={a.customer_id for a in all_actions}).select_related('customer')
+    ] if role != 'WAREHOUSE' else []
     context['sample_tasks'] = sample_tasks(request.user)
     context['supply_alerts'] = supply_alerts(request.user)
     context['attendance_recaps'] = sales_attendance_recap(request.user, as_of, selected_sales or None)

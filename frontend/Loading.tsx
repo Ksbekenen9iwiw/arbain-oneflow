@@ -1,4 +1,5 @@
 // Skeleton placeholders, also rendered to static HTML before the client starts.
+import type { ReactNode } from "react";
 import { BrandMark } from "./BrandMark";
 import { Skeleton } from "@/kit";
 import {
@@ -35,10 +36,15 @@ export function ChartSkeleton() {
   );
 }
 
-export function LoadingScreen({
+export type LoadingKind = "dashboard" | "list" | "detail" | "form";
+
+/** The page area of one kind of screen. `header` is the part that needs no data. */
+export function LoadingContent({
   kind,
+  header,
 }: {
-  kind: "dashboard" | "list" | "detail" | "form" | "login";
+  kind: LoadingKind | "login";
+  header?: ReactNode;
 }) {
   const rows = (
     <VStack gap={6}>
@@ -51,8 +57,7 @@ export function LoadingScreen({
       ))}
     </VStack>
   );
-  const content =
-    kind === "form" ? (
+  return kind === "form" && !header ? (
       <VStack
         padding={8}
         gap={8}
@@ -74,17 +79,28 @@ export function LoadingScreen({
       <Layout
         height="fill"
         header={
-          <LayoutHeader padding={6}>
-            <VStack gap={3} paddingBlock={2}>
-              <Skeleton width="30%" height="var(--spacing-8)" />
-              <Skeleton width="45%" height={line} index={1} />
-            </VStack>
-          </LayoutHeader>
+          header || (
+            <LayoutHeader padding={6}>
+              <VStack gap={3} paddingBlock={2}>
+                <Skeleton width="30%" height="var(--spacing-8)" />
+                <Skeleton width="45%" height={line} index={1} />
+              </VStack>
+            </LayoutHeader>
+          )
         }
         content={
           <LayoutContent padding={6}>
             <VStack gap={8}>
-              {kind === "dashboard" ? (
+              {kind === "form" ? (
+                <VStack gap={6} style={{ maxWidth: "75ch" }}>
+                  {[0, 1, 2, 3].map((index) => (
+                    <VStack key={index} gap={3}>
+                      <Skeleton width="30%" height={line} index={index} />
+                      <Skeleton height="var(--spacing-10)" index={index} />
+                    </VStack>
+                  ))}
+                </VStack>
+              ) : kind === "dashboard" ? (
                 <>
                   <Grid columns={3} gap={6}>
                     <GridSpan columns={2}>
@@ -118,7 +134,7 @@ export function LoadingScreen({
                   <Skeleton width="20%" height="var(--spacing-8)" />
                 </HStack>
               )}
-              {kind === "detail" ? (
+              {kind === "form" ? null : kind === "detail" ? (
                 <Grid columns={3} gap={6}>
                   <GridSpan columns={2}>{rows}</GridSpan>
                   <VStack gap={6}>
@@ -140,6 +156,10 @@ export function LoadingScreen({
         }
       />
     );
+}
+
+export function LoadingScreen({ kind }: { kind: LoadingKind | "login" }) {
+  const content = <LoadingContent kind={kind} />;
   return (
     <VStack
       id="oneflow-boot"

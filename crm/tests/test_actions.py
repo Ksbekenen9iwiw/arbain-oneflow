@@ -217,6 +217,16 @@ class ActionDecisionTests(TestCase):
         self.assertEqual(len(self.client.get('/').context['actions']), 5)
         self.assertEqual(len(self.client.get('/?all=1').context['actions']), 7)
 
+    def test_dashboard_sends_only_the_orders_a_listed_action_can_link(self):
+        Activity.objects.create(customer=self.customer, sales=self.sales, kind='FOLLOWUP', followup_date=self.as_of)
+        order = make_order(self.sales, self.customer, self.product)
+        make_order(self.sales, make_customer(self.sales, 'OTHER'), self.product)
+        self.client.force_login(self.sales)
+        sent = self.client.get('/').context['action_orders']
+        self.assertEqual({o['customer_id'] for o in sent}, {str(self.customer.id)})
+        self.assertEqual(sent[0], {'id': str(order.id), 'customer_id': str(self.customer.id),
+                                   'label': f'OF-{order.id:04d} · {self.customer.name} · Draft'})
+
     def test_wrong_customer_order_is_rejected(self):
         other_customer = make_customer(self.other, 'OTHER')
         order = make_order(self.other, other_customer, self.product)

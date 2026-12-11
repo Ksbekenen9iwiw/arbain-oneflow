@@ -57,7 +57,7 @@ interface NavEntry {
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
-  const { page, revision, busy, issue, requestKind, leaveAndSubmit, navigate } =
+  const { page, revision, busy, issue, requestKind, refreshing, leaveAndSubmit, navigate } =
     useApp();
   useReturnHighlight(page.url);
   const { isMobile } = useResponsive();
@@ -96,7 +96,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const slowLabel =
     requestKind === "write"
       ? "Masih menunggu konfirmasi. Jangan kirim ulang atau tutup halaman."
-      : "Memuat lebih lama dari biasanya. Halaman sebelumnya tetap tersedia.";
+      : "Memuat lebih lama dari biasanya.";
 
   const accountName = page.user?.name || "Pengguna";
   const role = page.role;
@@ -538,7 +538,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           aria-busy={busy}
           className="oneflow-page relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background-primary-default md:rounded-3xl md:border md:border-border-button-default md:shadow-xs"
         >
-          {pendingStage !== "idle" && (
+          {/* Moving to another view shows its skeleton instead; the bar is for saving and for refreshing the same view. */}
+          {pendingStage !== "idle" && (requestKind === "write" || refreshing) && (
             <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
               <ProgressBar label={pendingLabel} isLabelHidden isIndeterminate />
             </div>

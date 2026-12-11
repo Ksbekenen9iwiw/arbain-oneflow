@@ -239,15 +239,8 @@ export default function Today() {
                   choices: [
                     { value: "", label: "Tanpa pesanan" },
                     ...d.action_orders
-                      .filter(
-                        (o: Row) =>
-                          o.customer.id === selected.customer_id &&
-                          o.sales.id === o.customer.owner.id,
-                      )
-                      .map((o: Row) => ({
-                        value: o.id,
-                        label: `${o.number} · ${o.customer.name} · ${o.status_label}`,
-                      })),
+                      .filter((o: Row) => o.customer_id === selected.customer_id)
+                      .map((o: Row) => ({ value: o.id, label: o.label })),
                   ],
                 }
               : f,
