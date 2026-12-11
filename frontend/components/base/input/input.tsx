@@ -141,13 +141,13 @@ const inputStyles = sortCx({
   ].join(" "),
 
   fieldSize: {
-    medium: "p-2",                // 8px all sides → h auto = 36
+    medium: "min-h-(--of-control-md) p-2",
     small:  "h-8 px-1.5 py-2",    // 32 / 6 / 8
   },
 
   // When a leadingAddon is present (Phone basic): tighten left padding.
   fieldWithAddonSize: {
-    medium: "h-9 ps-1 pe-2 py-2", // 36 / 4 / 8 / 8
+    medium: "h-(--of-control-md) ps-1 pe-2 py-2",
     small:  "h-8 ps-1 pe-1.5 py-2",
   },
 

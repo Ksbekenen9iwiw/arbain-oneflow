@@ -5,10 +5,10 @@ Project-specific guidance for AI coding agents.
 ## OneFlow UI
 - UI is BoardUI Free (source under `frontend/components/`) on Tailwind CSS v4. Do not add BoardUI Pro components or another component library.
 - Screens import from `@/kit` (layout, text, controls, fields, nav, data, structure, stat): thin OneFlow wrappers over the BoardUI components. Extend the kit instead of styling per screen.
-- Brand tokens (honey-amber accent, Inter, motion) live in `frontend/styles/oneflow.css`, imported by `styles/globals.css`.
+- Brand values come from the design system: `frontend/styles/globals.css` imports `crm/static/crm/design-system/tokens.css`, and `frontend/styles/oneflow.css` points the BoardUI tokens at its `--of-*` variables (neutral = Sarang, accent = Madu, red = Bata, green/lime = Herbal, Sora for titles, Inter for the rest). Change a colour, font, radius or control height in `tokens.css`, never in `oneflow.css` or a component.
 - Icons are Rune Icons duotone from `@/icons` (`IconSearch`, passed as component references). This replaces the `@remixicon/react` rule below. The second tone is `--icon-duo`.
 - Dark mode is the `.dark` class on `<html>`, managed by `frontend/ThemeSwitch.tsx`.
-- The design system reference is served at `/design-system/` (`crm/templates/crm/design_system.html`, files in `crm/static/crm/design-system/`). `tokens.css` there is the source of truth for brand values (Tiga Sel logo, Sarang/Madu/Herbal/Bata scales, Sora + Inter); the app's BoardUI tokens are still being moved onto it.
+- The design system reference is served at `/design-system/` (`crm/templates/crm/design_system.html`, files in `crm/static/crm/design-system/`). `tokens.css` there is the source of truth for brand values (Tiga Sel logo, Sarang/Madu/Herbal/Bata scales, Sora + Inter). Its component pages (`components.css`, `of-*` classes) do not show the app's real components yet.
 
 
 <!-- boardui:rules:start -->

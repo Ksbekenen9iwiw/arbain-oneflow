@@ -1,23 +1,30 @@
 import type { SVGProps } from "react";
 
-/** OneFlow mark: a honeycomb cell holding a single drop. */
+/** OneFlow mark, Tiga Sel: one cell each for Sales, Gudang and Manajer. */
 export function BrandMark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
+      viewBox="0 0 48 48"
+      strokeWidth={2.6}
       strokeLinejoin="round"
       aria-hidden="true"
       {...props}
     >
-      <path d="M12 2.75 20 7.4v9.2l-8 4.65-8-4.65V7.4z" />
-      <path
-        d="M12 7.5c1.9 2.3 3 3.9 3 5.4a3 3 0 0 1-6 0c0-1.5 1.1-3.1 3-5.4z"
-        fill="currentColor"
-        stroke="none"
+      <polygon
+        points="24,5.4 32.31,10.2 32.31,19.8 24,24.6 15.69,19.8 15.69,10.2"
+        fill="var(--color-role-sales)"
+        stroke="var(--color-role-sales)"
+      />
+      <polygon
+        points="13.75,23.15 22.06,27.95 22.06,37.55 13.75,42.35 5.44,37.55 5.44,27.95"
+        fill="var(--color-role-gudang)"
+        stroke="var(--color-role-gudang)"
+      />
+      <polygon
+        points="34.25,23.15 42.56,27.95 42.56,37.55 34.25,42.35 25.94,37.55 25.94,27.95"
+        fill="var(--color-role-manajer)"
+        stroke="var(--color-role-manajer)"
       />
     </svg>
   );
@@ -63,13 +70,7 @@ export function HoneycombArt({
           strokeWidth={2}
           strokeLinecap="round"
         />
-      ) : (
-        <path
-          d="M36 31.5c1.9 2.3 3 3.9 3 5.4a3 3 0 0 1-6 0c0-1.5 1.1-3.1 3-5.4z"
-          fill={fill}
-          stroke="none"
-        />
-      )}
+      ) : null}
     </svg>
   );
 }
