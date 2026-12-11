@@ -75,13 +75,12 @@ class TeamTests(TestCase):
     def test_design_system_needs_no_login_and_its_files_exist(self):
         import re
         from django.contrib.staticfiles import finders
-        response = self.client.get('/system-design/')
+        response = self.client.get('/design-system/')
         self.assertContains(response, 'OneFlow Design System')
         files = set(re.findall(r'/static/(crm/design-system/[^"]+)', response.content.decode()))
         self.assertIn('crm/design-system/tokens.css', files)
         self.assertEqual([f for f in files if not finders.find(f)], [])
-        for alias in ('/design-system', '/design-system/', '/system-design'):
-            self.assertRedirects(self.client.get(alias), '/system-design/')
+        self.assertRedirects(self.client.get('/design-system'), '/design-system/')
 
     def test_first_manager_comes_from_server_settings(self):
         import os
