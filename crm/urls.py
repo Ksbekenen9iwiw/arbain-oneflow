@@ -1,4 +1,5 @@
-from django.urls import path
+from django.urls import path, re_path
+from django.views.generic import RedirectView
 from crm import views
 from crm.views.customers import customer_verify
 from crm.views import team
@@ -22,6 +23,7 @@ urlpatterns = [
     path('account/password/', team.account_password, name='account_password'),
     path('healthz/', team.healthz, name='healthz'),
     path('system-design/', team.design_system, name='design_system'),
+    re_path(r'^(?:system-design|design-system/?)$', RedirectView.as_view(pattern_name='design_system')),
     path('assistant/usage/', assistant_usage_page, name='assistant_usage'),
     path('assistant/policy/', assistant_policy, name='assistant_policy'),
     path('attention/', views.attention_page, name='attention'),

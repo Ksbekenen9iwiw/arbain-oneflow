@@ -80,6 +80,8 @@ class TeamTests(TestCase):
         files = set(re.findall(r'/static/(crm/design-system/[^"]+)', response.content.decode()))
         self.assertIn('crm/design-system/tokens.css', files)
         self.assertEqual([f for f in files if not finders.find(f)], [])
+        for alias in ('/design-system', '/design-system/', '/system-design'):
+            self.assertRedirects(self.client.get(alias), '/system-design/')
 
     def test_first_manager_comes_from_server_settings(self):
         import os
