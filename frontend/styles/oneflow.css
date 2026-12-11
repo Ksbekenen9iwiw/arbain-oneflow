@@ -245,6 +245,10 @@ body {
   }
 }
 
+/* `.bui-table th` sets text-start and outranks the alignment utility, so a
+ * right-aligned column kept its header on the left, away from its numbers. */
+.bui-table th.text-end { text-align: end; }
+.bui-table th.text-center { text-align: center; }
 /* Tables sit in a rounded container, so the header draws no top rule. */
 .bui-table th { border-top: 0; }
 .bui-table th:first-child, .bui-table td:first-child { padding-inline-start: 1rem; }

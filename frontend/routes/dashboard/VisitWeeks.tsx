@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
 import { cx } from "@/utils/cx";
+import { Heading } from "../../ui";
 import type { Row } from "../../types";
 
 const SERIES = [
@@ -21,9 +22,12 @@ const short = (iso: string) => {
 function VisitWeeksInner({
   weeks,
   className,
+  plain = false,
 }: {
   weeks: Row[];
   className?: string;
+  /** A page section: heading on the page ground, no panel and no full-screen copy. */
+  plain?: boolean;
 }) {
   const expanded = useExpanded();
   const [active, setActive] = useState<number | null>(null);
@@ -43,16 +47,23 @@ function VisitWeeksInner({
     <section
       aria-label="Kunjungan selesai"
       className={cx(
-        "flex min-w-0 shrink-0 flex-col gap-3 rounded-2xl bg-background-secondary-default px-4 pt-4 pb-3",
-        expanded ? "h-full min-h-[60vh]" : "h-64",
+        "flex min-w-0 shrink-0 flex-col gap-3",
+        !plain && "rounded-2xl bg-background-secondary-default px-4 pt-4 pb-3",
+        expanded ? "h-full min-h-[60vh]" : plain ? "h-72" : "h-64",
         className,
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pe-9">
-        <div className="flex flex-col gap-0.5">
-          <p className="text-body-medium text-text-secondary">
-            Kunjungan selesai · {point ? point.full : `${weeks.length} minggu`}
-          </p>
+      <div className={cx("flex flex-wrap items-start justify-between gap-x-4 gap-y-2", !plain && "pe-9")}>
+        <div className={cx("flex flex-col", plain ? "gap-3" : "gap-0.5")}>
+          {plain ? (
+            <Heading level={2}>
+              Kunjungan selesai · {point ? point.full : `${weeks.length} minggu`}
+            </Heading>
+          ) : (
+            <p className="text-body-medium text-text-secondary">
+              Kunjungan selesai · {point ? point.full : `${weeks.length} minggu`}
+            </p>
+          )}
           <p className="text-title-1-medium text-text-primary tabular-nums">
             {(point ? point.total : total).toLocaleString("id-ID")}
             <span className="ms-2 text-body-medium text-text-tertiary">kunjungan</span>
@@ -125,6 +136,7 @@ function VisitWeeksInner({
 }
 
 export default function VisitWeeks(props: Parameters<typeof VisitWeeksInner>[0]) {
+  if (props.plain) return <VisitWeeksInner {...props} />;
   return (
     <Expandable title="Kunjungan selesai" className={props.className}>
       <VisitWeeksInner {...props} />

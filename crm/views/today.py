@@ -103,6 +103,13 @@ def _today_page(request, overrides=None, status=200):
     context['product_traction'] = product_traction_analysis(as_of)
     context['raw_material_alerts'] = raw_material_alerts(as_of)
     if role == 'MANAGER':
+        # Names for the "Produk menipis" row; the count alone does not say what to reorder.
+        context['low_stock_products'] = [
+            {'name': p.name, 'available': p.balance.on_hand - p.balance.reserved, 'min_stock': p.min_stock, 'unit': p.unit}
+            for p in Product.objects.select_related('balance').filter(
+                is_active=True, balance__on_hand__lt=F('balance__reserved') + F('min_stock'),
+            ).order_by(F('balance__on_hand') - F('balance__reserved'), 'sku')[:3]
+        ]
         context['saved_targets'] = [{'sales': str(t.sales_id), 'month': t.month.strftime('%Y-%m'), 'amount': str(t.target_rupiah)} for t in SalesTarget.objects.filter(sales__in=sales_options)]
         context['target_form_default'] = context['target_form']
         context['directive_form'] = CarryDirectiveForm(actor=request.user)
