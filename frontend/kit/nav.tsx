@@ -15,6 +15,7 @@ import {
 } from "@/components/base/dropdown/dropdown";
 import { Modal, ModalDialog, ModalHeader } from "@/components/base/modal/modal";
 import { cx } from "@/utils/cx";
+import { Tooltip, type IconComponent } from "./controls";
 
 interface TabItemProps {
   value: string;
@@ -236,5 +237,106 @@ export function DropdownMenu({
         )}
       </DropdownPopover>
     </Dropdown>
+  );
+}
+
+/** One destination in the app sidebar. The current page is a plain surface with bold text. */
+export function NavItem({
+  label,
+  hint,
+  icon: Glyph,
+  href,
+  isSelected,
+  isDisabled,
+  onClick,
+  collapsed = false,
+  tourId,
+}: {
+  label: string;
+  hint: string;
+  icon: IconComponent;
+  href?: string;
+  isSelected?: boolean;
+  isDisabled?: boolean;
+  onClick?: () => void;
+  collapsed?: boolean;
+  tourId?: string;
+}) {
+  const className = cx(
+    "group/nav flex h-9 items-center gap-2 overflow-hidden rounded-2lg p-2 text-start outline-none",
+    "transition-[width,background-color,box-shadow] duration-300 ease-in-out",
+    "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+    collapsed ? "w-9" : "w-full",
+    isSelected
+      ? "bg-background-primary-default"
+      : "hover:bg-background-secondary-hover",
+    isDisabled ? "cursor-not-allowed opacity-45" : "cursor-pointer",
+  );
+  const body = (
+    <>
+      <Glyph
+        aria-hidden
+        className={cx(
+          "size-5 shrink-0 transition-transform duration-200 group-active/nav:scale-90",
+          isSelected ? "text-foreground-icon-primary" : "text-foreground-icon-secondary",
+        )}
+      />
+      <span
+        className={cx(
+          "whitespace-nowrap transition-opacity duration-200",
+          collapsed && "opacity-0",
+          isSelected ? "text-body-semibold text-text-primary" : "text-body-medium text-text-secondary",
+        )}
+      >
+        {label}
+      </span>
+    </>
+  );
+  const node = href ? (
+    <a
+      href={href}
+      data-tour={tourId}
+      aria-label={label}
+      aria-current={isSelected ? "page" : undefined}
+      className={className}
+    >
+      {body}
+    </a>
+  ) : (
+    <button
+      type="button"
+      data-tour={tourId}
+      aria-label={label}
+      aria-disabled={isDisabled || undefined}
+      onClick={isDisabled ? undefined : onClick}
+      className={className}
+    >
+      {body}
+    </button>
+  );
+  return (
+    <Tooltip content={collapsed ? `${label} — ${hint}` : hint} placement="end">
+      {node}
+    </Tooltip>
+  );
+}
+
+/** Small group title between sidebar destinations. */
+export function NavSection({
+  children,
+  collapsed = false,
+}: {
+  children: ReactNode;
+  collapsed?: boolean;
+}) {
+  return (
+    <span
+      className={cx(
+        "px-2 pt-3 pb-1 text-caption-1-medium whitespace-nowrap text-text-tertiary transition-opacity duration-200",
+        collapsed && "opacity-0",
+      )}
+    >
+      {children}
+    </span>
   );
 }

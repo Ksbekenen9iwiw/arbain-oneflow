@@ -77,9 +77,13 @@ class TeamTests(TestCase):
         from django.contrib.staticfiles import finders
         response = self.client.get('/design-system/')
         self.assertContains(response, 'OneFlow Design System')
-        files = set(re.findall(r'/static/(crm/design-system/[^"]+)', response.content.decode()))
-        self.assertIn('crm/design-system/tokens.css', files)
+        html = response.content.decode()
+        self.assertIn('id="design-system-root"', html)
+        self.assertNotIn('id="oneflow-page"', html)
+        files = set(re.findall(r'/static/(crm/[^"]+)', html))
+        self.assertTrue(any(re.search(r'react/assets/main-.+[.]js$', f) for f in files), files)
         self.assertEqual([f for f in files if not finders.find(f)], [])
+        self.assertIsNone(finders.find('crm/design-system/components.css'))
         self.assertRedirects(self.client.get('/design-system'), '/design-system/')
 
     def test_every_page_has_the_favicon(self):
