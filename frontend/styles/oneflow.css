@@ -289,3 +289,21 @@ button:not(:disabled):active, a[role="button"]:active { transition: transform 12
 .rune-duo-fill {
   fill: var(--icon-duo);
 }
+
+/* Sign-in entrance: each block fades up in order; the photo slides in from the side. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-login-in],
+  [data-login-card] {
+    animation: login-in 520ms var(--ease-standard) backwards;
+    animation-delay: calc(var(--login-i, 0) * 80ms);
+  }
+  [data-login-hero] {
+    animation: login-hero 700ms var(--ease-standard) backwards;
+  }
+}
+@keyframes login-in {
+  from { opacity: 0; filter: blur(4px); transform: translateY(1rem); }
+}
+@keyframes login-hero {
+  from { opacity: 0; filter: blur(4px); transform: translateX(2rem); }
+}
