@@ -15,12 +15,13 @@ import { TemplateCopyProvider } from "@/components/foundations/template-copy/tem
 import { translateCopy } from "./locale";
 import { ThemeModeProvider } from "./ThemeSwitch";
 import { Layout, LayoutContent, LayoutHeader } from "@/kit";
-import { Skeleton } from "@/kit";
-import { VStack, Button, Banner, PageHeader, Text } from "./ui";
+import { VStack, Button, Banner, PageHeader, Text, dateLabel } from "./ui";
 import { Router, useApp } from "./router";
 import Shell from "./components/Shell";
 import type { Page } from "./types";
 import { playMotion } from "./motion";
+import { LoadingContent, type LoadingKind } from "./Loading";
+import { salesGreeting } from "./dashboard";
 
 const loaders = {
   company_archive: () => import("./routes/company/CompanyArchive"),
@@ -105,39 +106,54 @@ function prefetchRoute(pathname: string) {
   }
 }
 
-function DelayedFallback() {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), 180);
-    return () => window.clearTimeout(timer);
-  }, []);
-  if (!shown) return null;
+// What a view shows before its data arrives: the real title where it needs no data, shimmer for the rest.
+const frames: [RegExp, LoadingKind, string?][] = [
+  [/^\/$/, "dashboard"],
+  [/^\/attention\/$/, "list", "Perlu perhatian"],
+  [/^\/customers\/$/, "list", "Pelanggan"],
+  [/^\/orders\/$/, "list", "Pesanan"],
+  [/^\/samples\/$/, "list", "Pengajuan sampel"],
+  [/^\/stock\/$/, "list", "Produk & stok"],
+  [/^\/team\/$/, "list", "Pengguna"],
+  [/^\/company-data\/$/, "list", "Data perusahaan"],
+  [/^\/assistant\/usage\/$/, "list", "Pemakaian AI"],
+  [/^\/orders\/new\/$/, "form", "Buat pesanan"],
+  [/^\/samples\/new\/$/, "form", "Buat pengajuan sampel"],
+  [/^\/customers\/new\/$/, "form", "Tambah pelanggan"],
+  [/^\/products\/new\/$/, "form", "Tambah produk"],
+  [/^\/account\/password\/$/, "form", "Ganti password"],
+  [/\/(new|edit|policy|receive|reconcile|settings)\/$/, "form"],
+  [/^\/(customers|orders|samples|products|activities)\/\d+\//, "detail"],
+];
+function RouteSkeleton() {
+  const { page } = useApp();
+  const path = page.url.split("?")[0];
+  const [, kind, known] = frames.find(([pattern]) => pattern.test(path)) || [
+    null,
+    "list" as const,
+  ];
+  const title =
+    path !== "/"
+      ? known
+      : page.role === "SALES"
+        ? salesGreeting(page.user?.name)
+        : page.role === "MANAGER"
+          ? "Dashboard manajer"
+          : "Dashboard";
   return (
-    <Layout
-      height="fill"
-      header={
-        <LayoutHeader padding={6}>
-          <VStack gap={3}>
-            <Skeleton width="30%" height="var(--spacing-8)" />
-            <Skeleton width="45%" height="var(--spacing-4)" index={1} />
-          </VStack>
-        </LayoutHeader>
-      }
-      content={
-        <LayoutContent padding={6}>
-          <VStack
-            gap={4}
-            role="status"
-            aria-label="Memuat halaman"
-            aria-busy="true"
-          >
-            <Skeleton height="var(--spacing-10)" />
-            <Skeleton height="calc(var(--spacing-8) * 3)" index={1} />
-            <Skeleton height="var(--spacing-10)" index={2} />
-          </VStack>
-        </LayoutContent>
-      }
-    />
+    <div role="status" aria-label="Memuat halaman" aria-busy="true" className="h-full">
+      <LoadingContent
+        kind={kind}
+        header={
+          title ? (
+            <PageHeader
+              title={title}
+              description={path === "/" ? dateLabel(page.today) : undefined}
+            />
+          ) : undefined
+        }
+      />
+    </div>
   );
 }
 class Boundary extends Component<
@@ -212,6 +228,9 @@ function App() {
   const d = page.data;
   let content: ReactNode;
   switch (page.screen) {
+    case "loading":
+      content = <RouteSkeleton />;
+      break;
     case "company_archive":
       content = <CompanyArchive />;
       break;
@@ -336,7 +355,7 @@ function App() {
         }
         resetKey={revision}
       >
-        <Suspense fallback={<DelayedFallback />}>{content}</Suspense>
+        <Suspense fallback={<RouteSkeleton />}>{content}</Suspense>
       </Boundary>
     </Shell>
   );

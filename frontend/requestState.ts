@@ -34,7 +34,7 @@ export function requestIssue(
     : {
         title: "Halaman belum berhasil dimuat",
         description:
-          "Periksa koneksi, lalu coba lagi. Halaman sebelumnya tetap tersedia.",
+          "Periksa koneksi, lalu coba lagi.",
         retry: { url, replace },
       };
 }

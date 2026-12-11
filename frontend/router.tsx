@@ -78,6 +78,8 @@ export function Router({
   const sequence = useRef(0),
     posting = useRef(false),
     controller = useRef<AbortController | null>(null);
+  // Page data asked for while the pointer rests on a link; used only if the click follows within 5 seconds.
+  const warm = useRef<{ url: string; at: number; response: Promise<Response> } | null>(null);
   const load = useCallback(
     async (
       url: string,
@@ -92,7 +94,11 @@ export function Router({
       const id = ++sequence.current;
       posting.current = !!data;
       const previous = currentPage.current;
-      if (previous.screen !== "login")
+      const sameView = url.split("?")[0] === previous.url.split("?")[0];
+      // Another view: switch address, menu and page frame now; its data fills in when it arrives.
+      const instant =
+        !data && !optimistic && !sameView && previous.screen !== "login";
+      if (previous.screen !== "login" && previous.screen !== "loading")
         listScroll.current.set(
           previous.url,
           Array.from(
@@ -102,22 +108,38 @@ export function Router({
         );
       if (optimistic)
         setPage({ ...previous, data: { ...previous.data, ...optimistic } });
+      if (instant) {
+        const loading = { ...previous, screen: "loading", url, messages: [] };
+        currentPage.current = loading;
+        setPage(loading);
+        if (!replace && location.pathname + location.search !== url) {
+          historyIndex.current += 1;
+          history.pushState({ oneflowIndex: historyIndex.current }, "", url);
+        }
+      }
       setBusy(true);
       setRequestKind(data ? "write" : "read");
-      setRefreshing(!data && url.split("?")[0] === previous.url.split("?")[0]);
+      setRefreshing(!data && sameView && previous.screen !== "loading");
       setIssue(null);
+      const warmed =
+        !data && warm.current?.url === url && Date.now() - warm.current.at < 5000
+          ? warm.current.response
+          : null;
+      warm.current = null;
       // Every write carries a key, so sending it again later cannot run it twice.
       const key = data ? newKey() : "";
       try {
-        const response = await fetch(url, {
-          method: data ? "POST" : "GET",
-          body: data,
-          credentials: "same-origin",
-          headers: data
-            ? { "X-OneFlow-Page": "1", "X-OneFlow-Key": key }
-            : { "X-OneFlow-Page": "1" },
-          signal: abort.signal,
-        });
+        const request = () =>
+          fetch(url, {
+            method: data ? "POST" : "GET",
+            body: data,
+            credentials: "same-origin",
+            headers: data
+              ? { "X-OneFlow-Page": "1", "X-OneFlow-Key": key }
+              : { "X-OneFlow-Page": "1" },
+            signal: abort.signal,
+          });
+        const response = warmed ? await warmed.catch(request) : await request();
         if (
           !response.headers.get("content-type")?.includes("application/json")
         ) {
@@ -152,8 +174,9 @@ export function Router({
           setRevision((v) => v + 1);
         };
         const changedView =
-          next.screen !== previous.screen ||
-          next.url.split("?")[0] !== previous.url.split("?")[0];
+          previous.screen !== "loading" &&
+          (next.screen !== previous.screen ||
+            next.url.split("?")[0] !== previous.url.split("?")[0]);
         if (
           changedView &&
           typeof document.startViewTransition === "function" &&
@@ -162,7 +185,7 @@ export function Router({
           document.startViewTransition(() => flushSync(commit));
         else commit();
         const target = next.url;
-        if (replace)
+        if (replace || instant)
           history.replaceState(
             { oneflowIndex: historyIndex.current },
             "",
@@ -172,8 +195,7 @@ export function Router({
           historyIndex.current += 1;
           history.pushState({ oneflowIndex: historyIndex.current }, "", target);
         }
-        const samePath =
-          !data && url.split("?")[0] === previous.url.split("?")[0];
+        const samePath = !data && sameView && previous.screen !== "loading";
         requestAnimationFrame(() => {
           const invalid =
             !response.ok && data
@@ -337,6 +359,24 @@ export function Router({
         const url = new URL(anchor.href);
         if (url.origin === location.origin && url.pathname.startsWith("/")) {
           onPrefetch(url.pathname);
+          const target = url.pathname + url.search;
+          if (
+            navigator.onLine &&
+            !url.hash &&
+            !posting.current &&
+            !dirty.current &&
+            !/^\/(logout|login|design-system|team\/backup|company-data\/source)/.test(url.pathname) &&
+            url.pathname !== currentPage.current.url.split("?")[0] &&
+            !(warm.current?.url === target && Date.now() - warm.current.at < 5000)
+          )
+          {
+            const response = fetch(target, {
+              credentials: "same-origin",
+              headers: { "X-OneFlow-Page": "1" },
+            });
+            response.catch(() => {});
+            warm.current = { url: target, at: Date.now(), response };
+          }
         }
       } catch {
         // ignore invalid href
@@ -356,6 +396,7 @@ export function Router({
     };
   }, [navigate, onPrefetch]);
   useEffect(() => {
+    if (page.screen === "loading") return;
     document.title =
       (page.data.heading ||
         (
