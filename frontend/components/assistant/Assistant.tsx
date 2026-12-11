@@ -355,7 +355,7 @@ export default function Assistant({
                 type="submit"
                 aria-label="Kirim"
                 disabled={!draft.trim()}
-                className="assistant-press icon-on-fill flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent-500 text-white outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-default disabled:bg-background-tertiary-default disabled:text-text-tertiary"
+                className="assistant-press flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent-500 text-white outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-default disabled:bg-background-tertiary-default disabled:text-text-tertiary"
               >
                 <IconArrowUp aria-hidden className="size-5" />
               </button>

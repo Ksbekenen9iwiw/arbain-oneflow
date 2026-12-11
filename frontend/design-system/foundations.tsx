@@ -560,7 +560,7 @@ export function Sizes() {
 
 const ICONS = Object.entries(icons as Record<string, unknown>)
   .filter(
-    ([name, value]) => name.startsWith("Icon") && typeof value === "function",
+    ([name, value]) => name.startsWith("Icon"),
   )
   .map(([name, value]) => [name, value as IconComponent] as const);
 
@@ -572,9 +572,9 @@ export function Icons() {
       title="Ikon"
       lead={
         <>
-          Rune Icons gaya duotone. Nada pertama mengikuti warna teks, nada kedua
-          amber (<Code>--of-icon-duo</Code>). {ICONS.length} ikon tersedia; klik
-          untuk menyalin nama komponennya.
+          Lucide, set ikon yang dipakai shadcn/ui: garis saja, satu ketebalan,
+          satu warna mengikuti teks. {ICONS.length} ikon tersedia; klik untuk
+          menyalin nama komponennya.
         </>
       }
     >
@@ -618,7 +618,7 @@ export function Icons() {
           ]}
           avoid={[
             "Mencampur pustaka ikon lain atau emoji.",
-            "Mengganti nada kedua dengan warna selain token.",
+            "Memberi ikon isian atau warna sendiri; ikon mengikuti warna teks.",
           ]}
         />
       </Block>
