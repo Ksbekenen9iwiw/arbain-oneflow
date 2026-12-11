@@ -139,6 +139,33 @@ yang sudah dimigrasi. Berkas tidak memuat password; isi `ONEFLOW_ADMIN_*`
 untuk Manajer pertama, lalu buat ulang password pengguna lain dari menu Pengguna.
 Pemulihan ini belum pernah dicoba terhadap PostgreSQL.
 
+## Host tanpa secret file (misalnya Biznet NEO App)
+
+Render memasang sertifikat Supabase sebagai secret file. Host yang tidak punya
+fitur itu memakai salinan di repo: `deploy/supabase-ca.crt` (Supabase Root 2021
+CA, berkas publik, berlaku sampai April 2031) ikut masuk ke image di
+`/app/deploy/supabase-ca.crt`.
+
+Web service dibangun dari `Dockerfile` yang sama, dengan container port `8000`
+dan variabel berikut. Database tetap di Supabase; data tidak disalin.
+
+| Variabel | Nilai |
+|---|---|
+| `PORT` | `8000` |
+| `DATABASE_URL` | connection string Session pooler Supabase |
+| `PGSSLMODE` | `verify-full` |
+| `PGSSLROOTCERT` | `/app/deploy/supabase-ca.crt` |
+| `ONEFLOW_SECRET_KEY` | sama dengan di Render, supaya pengguna tidak perlu login ulang |
+| `ONEFLOW_ALLOWED_HOSTS` | `oneflow.arbain.id` dan alamat bawaan host, dipisah koma |
+| `ONEFLOW_CSRF_TRUSTED_ORIGINS` | alamat yang sama, masing-masing diawali `https://` |
+| `ONEFLOW_DEBUG` | `0` |
+| `ONEFLOW_DEMO` | `0` |
+| `ONEFLOW_COMPANY_ARCHIVE` | `1` |
+| `GEMINI_API_KEY` | kunci Gemini |
+
+Uji `/healthz/` dan login di alamat bawaan host sebelum mengubah CNAME
+`oneflow.arbain.id`. Bagian ini belum dijalankan sampai selesai di NEO App.
+
 ## Mengganti password
 
 Tiap pengguna: menu **Ganti password**. Untuk orang lain: Manajer, menu
