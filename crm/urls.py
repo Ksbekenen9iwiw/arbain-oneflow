@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path, re_path
 from django.views.generic import RedirectView
 from crm import views
@@ -11,6 +12,7 @@ urlpatterns = [
     path('sw.js', offline.service_worker, name='service_worker'),
     path('sync/token/', offline.sync_token, name='sync_token'),
     path('manifest.webmanifest', offline.manifest, name='manifest'),
+    path('favicon.ico', RedirectView.as_view(url=settings.STATIC_URL + 'crm/design-system/logo/oneflow-ikon-aplikasi.svg', permanent=False)),
     path('', views.today, name='today'),
     path('company-data/', company_archive, name='company_archive'),
     path('company-data/source/<int:report_id>/', company_archive_file, name='company_archive_file'),
