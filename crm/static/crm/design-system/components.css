@@ -133,7 +133,7 @@
   font: 500 0.8125rem/1.125rem var(--of-font-body);
 }
 .of-nav a:hover { background: var(--of-surface-2); color: var(--of-text); }
-.of-nav a[aria-current="page"] { background: var(--of-surface-2); color: var(--of-text); box-shadow: inset 3px 0 0 var(--of-accent); }
+.of-nav a[aria-current="page"] { background: var(--of-surface-2); color: var(--of-text); font-weight: 600; }
 .of-nav a:focus-visible { outline: 2px solid var(--of-focus); outline-offset: -2px; }
 
 /* Ikon Rune duotone */
