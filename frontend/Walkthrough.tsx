@@ -415,7 +415,7 @@ export default function Walkthrough({ request }: { request: number }) {
     phase === "welcome"
       ? `Panduan singkat untuk ${page.role === "WAREHOUSE" ? "tim gudang" : page.role === "MANAGER" ? "manajer" : "tim sales"}. Ikuti tindakan pada bagian yang disorot. Setelah halaman terbuka, baca penjelasannya lalu tekan Lanjut. Tidak ada data yang dibuat atau diubah.`
       : phase === "done"
-        ? "Anda sudah mengenal jalur utama aplikasi. Untuk mengulang, buka Panduan aplikasi di sidebar."
+        ? "Anda sudah mengenal jalur utama aplikasi. Untuk mengulang, buka menu di namamu di sidebar, lalu Panduan aplikasi."
         : missing
           ? (emptyList ? step.empty : undefined) ||
             "Bagian ini belum tersedia. Tutup panduan, kembali ke Dashboard, lalu coba lagi."

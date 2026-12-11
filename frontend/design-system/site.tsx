@@ -253,7 +253,7 @@ export function Site() {
       </header>
       <aside
         className={cx(
-          "min-h-0 shrink-0 flex-col gap-3 bg-background-secondary-default p-3 md:flex md:w-64 md:rounded-3xl md:border md:border-border-button-default",
+          "min-h-0 shrink-0 flex-col gap-3 p-3 md:flex md:w-60 md:px-1 md:pt-2 md:pb-1",
           menuOpen ? "flex flex-1" : "hidden",
         )}
       >
