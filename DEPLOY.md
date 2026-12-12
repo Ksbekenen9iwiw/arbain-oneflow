@@ -1,9 +1,14 @@
-# Deploy ke Render + Supabase
+# Deploy: Biznet NEO App + Supabase
 
-Arbain OneFlow berjalan sebagai web service Docker di Render, dengan database
-PostgreSQL di Supabase (Singapura) dan alamat `https://oneflow.arbain.id`.
+Arbain OneFlow berjalan sebagai web service Docker di Biznet NEO App, dengan
+database PostgreSQL di Supabase (Singapura) dan alamat `https://oneflow.arbain.id`.
 Database berada di luar container, jadi data dan password login tidak hilang saat
-service tidur atau deploy ulang.
+deploy ulang.
+
+Sampai Desember 2026 web service berjalan di Render. Service Render itu sekarang
+di-suspend (tidak dihapus) sebagai cadangan; langkah 1 sampai 5 di bawah adalah
+cara memasangnya di Render dan masih berlaku bila perlu kembali ke sana. Keadaan
+produksi sekarang ada di bagian [Produksi: Biznet NEO App](#produksi-biznet-neo-app).
 
 ## Yang sudah disiapkan di repo
 
@@ -139,10 +144,13 @@ yang sudah dimigrasi. Berkas tidak memuat password; isi `ONEFLOW_ADMIN_*`
 untuk Manajer pertama, lalu buat ulang password pengguna lain dari menu Pengguna.
 Pemulihan ini belum pernah dicoba terhadap PostgreSQL.
 
-## Host tanpa secret file (misalnya Biznet NEO App)
+## Produksi: Biznet NEO App
 
-Render memasang sertifikat Supabase sebagai secret file. Host yang tidak punya
-fitur itu memakai salinan di repo: `deploy/supabase-ca.crt` (Supabase Root 2021
+Project `arbainoneflow`, service `oneflow`, dibangun dari branch `main` repo ini
+dengan 0,5 vCPU dan 512 MB (1 replika).
+
+Render memasang sertifikat Supabase sebagai secret file. NEO App memakai
+salinan di repo: `deploy/supabase-ca.crt` (Supabase Root 2021
 CA, berkas publik, berlaku sampai April 2031) ikut masuk ke image di
 `/app/deploy/supabase-ca.crt`.
 
@@ -163,8 +171,18 @@ dan variabel berikut. Database tetap di Supabase; data tidak disalin.
 | `ONEFLOW_COMPANY_ARCHIVE` | `1` |
 | `GEMINI_API_KEY` | kunci Gemini |
 
-Uji `/healthz/` dan login di alamat bawaan host sebelum mengubah CNAME
-`oneflow.arbain.id`. Bagian ini belum dijalankan sampai selesai di NEO App.
+Domain: di **Networking → Custom domains** tambahkan `oneflow.arbain.id`. NEO App
+baru menerima domain setelah CNAME `oneflow` di Hostinger (DNS `arbain.id`)
+menunjuk ke alamat bawaan service (`<kode>.app.neoapp.id`); pemeriksanya bisa
+masih membaca nilai lama beberapa menit setelah DNS diganti. Sertifikat HTTPS
+(Let's Encrypt) dibuat dan diperpanjang otomatis.
+
+Health check dibiarkan bawaan (`/`). Jalur probe di **Settings → Kubernetes
+probes** belum diisi `/healthz/`: belum diuji apakah permintaan probe lolos
+`ONEFLOW_ALLOWED_HOSTS`, dan probe yang gagal membuat container di-restart.
+
+Kembali ke Render: **Resume service** di dashboard Render, lalu kembalikan CNAME
+`oneflow` ke alamat `onrender.com` service itu.
 
 ## Mengganti password
 
@@ -181,9 +199,9 @@ Tiap pengguna: menu **Ganti password**. Untuk orang lain: Manajer, menu
 - **`ONEFLOW_DEBUG=0`.** Halaman error tidak lagi menampilkan traceback. Untuk
   menelusuri masalah, pakai log Render, jangan menyalakan DEBUG di publik.
 - **Domain.** `oneflow.arbain.id` adalah catatan CNAME di Hostinger (DNS
-  `arbain.id`) yang menunjuk ke alamat `onrender.com` milik service. Untuk
-  domain lain: tambahkan di **Settings → Custom Domains**, buat CNAME sesuai
-  target yang ditampilkan Render, lalu tambahkan domain itu ke
+  `arbain.id`) yang menunjuk ke alamat `app.neoapp.id` milik service. Untuk
+  domain lain: tambahkan di custom domain host, buat CNAME sesuai target yang
+  ditampilkannya, lalu tambahkan domain itu ke
   `ONEFLOW_ALLOWED_HOSTS` dan `ONEFLOW_CSRF_TRUSTED_ORIGINS` (dipisah koma).
 - **Pindah akun Render.** Buat service baru dengan `DATABASE_URL`,
   `ONEFLOW_SECRET_KEY`, dan `supabase-ca.crt` yang sama, uji di alamat

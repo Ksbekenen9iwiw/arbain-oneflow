@@ -1,3 +1,5 @@
+# Cadangan: produksi berjalan di Biznet NEO App dan service Render ini di-suspend
+# (lihat DEPLOY.md). Berkas ini dipakai bila kembali ke Render.
 # Database berada di Supabase, bukan di Render. Nilai bertanda `sync: false`
 # diisi sekali di dashboard Render dan tidak disimpan di repo (lihat DEPLOY.md).
 services:
