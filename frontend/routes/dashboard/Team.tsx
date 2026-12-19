@@ -1,15 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IconCopy, IconDownload, IconPlus } from "@/icons";
-import { Banner, Button, Icon, Layout, LayoutContent, Token } from "@/kit";
+import {
+  Banner,
+  Button,
+  Dialog,
+  DialogHeader,
+  Icon,
+  Layout,
+  LayoutContent,
+  Token,
+} from "@/kit";
 import { DataTable } from "../../components/DataKit";
 import { ServerForm } from "../../components/FormKit";
 import { useApp } from "../../router";
 import type { Row } from "../../types";
 import { HStack, Heading, Text, VStack, dateLabel } from "../../ui";
 
+type PendingAction =
+  | { kind: "reset"; member: Row }
+  | { kind: "deactivate"; member: Row }
+  | null;
+
 function Secret({ secret }: { secret: Row }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "ok" | "failed">("");
+  useEffect(() => {
+    setCopied("");
+  }, [secret.username, secret.password]);
   const text = `OneFlow\nNama pengguna: ${secret.username}\nPassword sementara: ${secret.password}`;
+  const copySecret = () => {
+    if (!navigator.clipboard?.writeText) {
+      setCopied("failed");
+      return;
+    }
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => setCopied("ok"))
+      .catch(() => setCopied("failed"));
+  };
   return (
     <section
       aria-label="Password sementara"
@@ -28,31 +55,55 @@ function Secret({ secret }: { secret: Row }) {
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body-medium">
         <dt className="text-text-secondary">Nama pengguna</dt>
-        <dd className="font-mono text-text-primary">{secret.username}</dd>
+        <dd dir="ltr" className="font-mono text-text-primary">
+          {secret.username}
+        </dd>
         <dt className="text-text-secondary">Password sementara</dt>
-        <dd className="font-mono text-text-primary select-all">
+        <dd dir="ltr" className="font-mono text-text-primary select-all">
           {secret.password}
         </dd>
       </dl>
-      <div>
+      <HStack gap={3} vAlign="center" wrap="wrap">
         <Button
           variant="secondary"
           size="sm"
           icon={<Icon icon={IconCopy} />}
-          label={copied ? "Tersalin" : "Salin untuk dikirim"}
-          onClick={() =>
-            void navigator.clipboard?.writeText(text).then(() => setCopied(true))
-          }
+          label={copied === "ok" ? "Tersalin" : "Salin untuk dikirim"}
+          onClick={copySecret}
         />
-      </div>
+        {copied === "failed" && (
+          <Text type="supporting" color="secondary" aria-live="polite">
+            Salin otomatis tidak tersedia. Salin manual nama pengguna dan
+            password di atas.
+          </Text>
+        )}
+      </HStack>
     </section>
   );
 }
 
 export default function Team() {
-  const { page, busy } = useApp();
+  const { page, busy, submit } = useApp();
+  const [confirm, setConfirm] = useState<PendingAction>(null);
   const d = page.data;
   const active = d.members.filter((m: Row) => m.active).length;
+
+  const closeConfirm = (open: boolean) => {
+    if (!open && !busy) setConfirm(null);
+  };
+
+  const runConfirm = () => {
+    if (!confirm || busy) return;
+    const data = new FormData();
+    data.set("csrfmiddlewaretoken", page.csrf);
+    const url =
+      confirm.kind === "reset"
+        ? `/team/${confirm.member.id}/reset/`
+        : `/team/${confirm.member.id}/active/`;
+    setConfirm(null);
+    void submit(url, data);
+  };
+
   return (
     <Layout
       height="fill"
@@ -73,8 +124,9 @@ export default function Team() {
                 <Button
                   variant="secondary"
                   label="Unduh cadangan data"
+                  href="/team/backup/"
+                  download
                   icon={<Icon icon={IconDownload} />}
-                  onClick={() => window.location.assign("/team/backup/")}
                 />
                 <Button
                   variant="primary"
@@ -124,31 +176,42 @@ export default function Team() {
                 },
                 {
                   key: "actions",
-                  header: "",
+                  header: <span className="sr-only">Tindakan</span>,
                   renderCell: (m: Row) => (
                     <HStack gap={2} hAlign="end" wrap="wrap">
                       {m.active && (
-                        <ServerForm action={`/team/${m.id}/reset/`}>
-                          <Button
-                            type="submit"
-                            size="sm"
-                            variant="secondary"
-                            label="Buat ulang password"
-                            isDisabled={busy}
-                          />
-                        </ServerForm>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          label="Buat ulang password"
+                          isDisabled={busy}
+                          onClick={() => setConfirm({ kind: "reset", member: m })}
+                        />
                       )}
-                      {!m.is_me && (
-                        <ServerForm action={`/team/${m.id}/active/`}>
+                      {!m.is_me &&
+                        (m.active ? (
                           <Button
-                            type="submit"
+                            type="button"
                             size="sm"
                             variant="ghost"
-                            label={m.active ? "Nonaktifkan" : "Aktifkan"}
+                            label="Nonaktifkan"
                             isDisabled={busy}
+                            onClick={() =>
+                              setConfirm({ kind: "deactivate", member: m })
+                            }
                           />
-                        </ServerForm>
-                      )}
+                        ) : (
+                          <ServerForm action={`/team/${m.id}/active/`}>
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant="ghost"
+                              label="Aktifkan"
+                              isDisabled={busy}
+                            />
+                          </ServerForm>
+                        ))}
                     </HStack>
                   ),
                 },
@@ -160,6 +223,64 @@ export default function Team() {
               description="Berkas cadangan memuat seluruh data OneFlow tanpa password. Unduh sebulan sekali dan simpan di Google Drive perusahaan. Berkas ini dipakai untuk memulihkan data bila terjadi masalah."
             />
           </VStack>
+          <Dialog isOpen={!!confirm} onOpenChange={closeConfirm} width="28rem">
+            <DialogHeader
+              title={
+                confirm?.kind === "reset"
+                  ? `Buat ulang password ${confirm.member.name}?`
+                  : confirm
+                    ? `Nonaktifkan ${confirm.member.name}?`
+                    : ""
+              }
+            />
+            <VStack padding={6} gap={4}>
+              {confirm?.kind === "reset" ? (
+                <>
+                  <Text color="secondary">
+                    Password lama milik {confirm.member.name} tidak akan bisa
+                    dipakai lagi. Password sementara baru hanya ditampilkan
+                    sekali setelah ini.
+                  </Text>
+                  {confirm.member.is_me && (
+                    <Banner
+                      status="warning"
+                      title="Ini akunmu sendiri"
+                      description="Catat password sementara yang muncul nanti sebelum menutup halaman agar tidak terkunci di luar akun."
+                    />
+                  )}
+                </>
+              ) : (
+                <Text color="secondary">
+                  Akun ini langsung tidak bisa masuk dan sesi aktifnya akan
+                  diakhiri. Seluruh riwayat transaksi tetap tersimpan dan akun
+                  bisa diaktifkan kembali kapan saja.
+                </Text>
+              )}
+              <HStack gap={2} hAlign="end" wrap="wrap">
+                <Button
+                  label="Batal"
+                  variant="secondary"
+                  isDisabled={busy}
+                  onClick={() => setConfirm(null)}
+                />
+                <Button
+                  label={
+                    confirm?.kind === "reset"
+                      ? "Buat ulang password"
+                      : "Nonaktifkan"
+                  }
+                  variant={
+                    confirm?.kind === "deactivate" || confirm?.member.is_me
+                      ? "destructive"
+                      : "primary"
+                  }
+                  isLoading={busy}
+                  isDisabled={busy}
+                  onClick={runConfirm}
+                />
+              </HStack>
+            </VStack>
+          </Dialog>
         </LayoutContent>
       }
     />

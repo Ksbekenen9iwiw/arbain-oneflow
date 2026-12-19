@@ -116,6 +116,7 @@ export interface ButtonProps
   href?: string;
   target?: string;
   rel?: string;
+  download?: boolean | string;
   isDisabled?: boolean;
   isLoading?: boolean;
   /** Icon element shown before the label. */
@@ -135,6 +136,7 @@ export function Button({
   href,
   target,
   rel,
+  download,
   isDisabled,
   isLoading,
   icon,
@@ -180,6 +182,7 @@ export function Button({
         href={href}
         target={target}
         rel={rel}
+        download={download}
         aria-label={isIconOnly ? label : undefined}
         onClick={props.onClick as never}
       >
