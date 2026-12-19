@@ -2,14 +2,21 @@
   "name": "arbain-oneflow",
   "private": true,
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -31,6 +38,9 @@
     "format": "prettier --write frontend vite.config.ts tsconfig.json",
     "test:wizard": "node --experimental-strip-types --test frontend/tests/orderWizard.test.mjs",
     "test:frontend": "node --experimental-strip-types --test frontend/tests/*.test.mjs",
+    "test:components": "vitest run",
+    "test:components:watch": "vitest",
+    "test:e2e": "playwright test",
     "build:loading": "node scripts/build-loading.mjs"
   },
   "type": "module",

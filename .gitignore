@@ -11,3 +11,5 @@ node_modules/
 staticfiles/
 crm/static/crm/react/
 .codegraph/
+test-results/
+playwright-report/
