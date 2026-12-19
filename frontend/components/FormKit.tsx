@@ -415,6 +415,7 @@ export function FormDialog({
   isOpen,
   onOpenChange,
   title,
+  description,
   children,
   width = "36rem",
   footer,
@@ -422,6 +423,7 @@ export function FormDialog({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  description?: ReactNode;
   children: ReactNode;
   width?: string;
   footer?: ReactNode;
@@ -466,17 +468,20 @@ export function FormDialog({
         padding={contentPadding}
         defaultHasDividers
         header={
-          <DialogHeader
-            key={discard ? "discard" : "form"}
-            hasDivider={false}
-            title={discard ? "Buang perubahan?" : title}
-            onOpenChange={discard ? () => setDiscard(false) : close}
-          />
+          <div className="pb-4">
+            <DialogHeader
+              key={discard ? "discard" : "form"}
+              hasDivider={false}
+              title={discard ? "Buang perubahan?" : title}
+              content={discard ? undefined : description}
+              onOpenChange={discard ? () => setDiscard(false) : close}
+            />
+          </div>
         }
         content={
           <LayoutContent
             padding={0}
-            style={{ maxHeight: "calc(85dvh - 9rem)", overflowY: "auto" }}
+            style={{ maxHeight: "calc(85dvh - 10rem)", overflowY: "auto" }}
           >
             <section hidden={discard}>
               <RequestFeedback />
@@ -485,7 +490,7 @@ export function FormDialog({
               </FormChangeContext>
             </section>
             {discard && (
-              <VStack padding={contentPadding} gap={4}>
+              <VStack paddingInline={6} paddingBlockEnd={5} gap={4}>
                 <Text>
                   Isian belum disimpan. Anda bisa melanjutkan pengisian atau
                   membuang perubahan.
@@ -496,7 +501,10 @@ export function FormDialog({
         }
         footer={
           discard ? (
-            <LayoutFooter key="discard-actions" padding={contentPadding}>
+            <LayoutFooter
+              key="discard-actions"
+              style={{ padding: "1rem 1.5rem" }}
+            >
               <HStack gap={2} hAlign="end" wrap="wrap">
                 <Button
                   label="Lanjut mengisi"
@@ -517,7 +525,10 @@ export function FormDialog({
               </HStack>
             </LayoutFooter>
           ) : footer ? (
-            <LayoutFooter key="form-actions" padding={contentPadding}>
+            <LayoutFooter
+              key="form-actions"
+              style={{ padding: "1rem 1.5rem" }}
+            >
               {footer}
             </LayoutFooter>
           ) : undefined

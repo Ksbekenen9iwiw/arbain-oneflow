@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import { IconCheck } from "@/icons";
-import { Modal, ModalDialog, ModalHeader } from "@/components/base/modal/modal";
+import { Modal, ModalHeader } from "@/components/base/modal/modal";
 import { cx } from "@/utils/cx";
 
 const space = (value?: number) =>
@@ -146,6 +146,7 @@ export function Dialog({
   isOpen,
   onOpenChange,
   width,
+  padding,
   children,
   "aria-label": ariaLabel,
 }: {
@@ -165,8 +166,13 @@ export function Dialog({
       onOpenChange={onOpenChange}
       size={px <= 400 ? "sm" : px <= 480 ? "md" : px <= 640 ? "lg" : "xl"}
       aria-label={ariaLabel}
+      className={
+        padding === 0
+          ? "gap-0 bg-background-primary-default pt-6 pb-0"
+          : "bg-background-primary-default"
+      }
     >
-      <ModalDialog aria-label={ariaLabel}>{children}</ModalDialog>
+      {children}
     </Modal>
   );
 }
