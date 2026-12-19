@@ -3,7 +3,7 @@
 // network does not. Writes are never handled here: the app queues them.
 const STATIC = `oneflow-static-${VERSION}`;
 const PAGES = "oneflow-pages";
-const SKIP = /^\/(login|logout|assistant|sync|sw\.js|manifest\.webmanifest)/;
+const SKIP = /^\/(login|logout|assistant|sync|team|account|sw\.js|manifest\.webmanifest)(\/|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

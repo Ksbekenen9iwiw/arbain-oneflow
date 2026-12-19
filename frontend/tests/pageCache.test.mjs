@@ -27,24 +27,29 @@ test("EXCLUDED_PREFETCH_PATH skips sensitive routes and allows operational route
     "/logout/",
     "/login/",
     "/design-system/",
+    "/team/",
+    "/team/add/",
     "/team/backup/",
+    "/account/password/",
     "/company-data/source/4/",
   ]) {
     assert.equal(EXCLUDED_PREFETCH_PATH.test(path), true, path);
   }
-  for (const path of ["/", "/orders/", "/orders/12/", "/customers/", "/stock/", "/team/"]) {
+  for (const path of ["/", "/orders/", "/orders/12/", "/customers/", "/stock/"]) {
     assert.equal(EXCLUDED_PREFETCH_PATH.test(path), false, path);
   }
 });
 
-test("isCacheablePage rejects forms, auth, offline snapshots and errored pages", () => {
+test("isCacheablePage rejects forms, auth, secrets, offline snapshots and errored pages", () => {
   assert.equal(isCacheablePage(makePage()), true);
   assert.equal(isCacheablePage(makePage({ user: null })), false);
   assert.equal(isCacheablePage(makePage({ savedAt: "2026-12-19T12:00:00Z" })), false);
   assert.equal(isCacheablePage(makePage({ screen: "order_form", url: "/orders/new/" })), false);
   assert.equal(isCacheablePage(makePage({ screen: "form", url: "/account/password/" })), false);
   assert.equal(isCacheablePage(makePage({ url: "/orders/12/edit/" })), false);
+  assert.equal(isCacheablePage(makePage({ url: "/team/" })), false);
   assert.equal(isCacheablePage(makePage({ url: "/team/backup/" })), false);
+  assert.equal(isCacheablePage(makePage({ data: { secret: { username: "budi", password: "abc" } } })), false);
   assert.equal(isCacheablePage(makePage({ data: { error: { message: "Gagal" } } })), false);
   assert.equal(isCacheablePage(makePage({ data: { form: { errors: ["Wajib diisi"] } } })), false);
 });

@@ -8,7 +8,7 @@ export const SKELETON_DELAY_MS = 150;
 
 /** Paths that must never be prefetched on hover or stored in the SWR cache. */
 export const EXCLUDED_PREFETCH_PATH =
-  /^\/(logout|login|design-system|team\/backup|company-data\/source)(\/|$)/;
+  /^\/(logout|login|design-system|team|account|company-data\/source)(\/|$)/;
 
 const NON_CACHEABLE_SCREENS = new Set([
   "login",
@@ -34,7 +34,7 @@ export function isCacheablePage(page: Page): boolean {
     return false;
   }
   const data = page.data ?? {};
-  if (data.error) return false;
+  if (data.error || data.secret) return false;
   if (Array.isArray(data.form?.errors) && data.form.errors.length > 0) return false;
   return true;
 }
