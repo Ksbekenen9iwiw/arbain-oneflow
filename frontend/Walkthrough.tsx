@@ -31,6 +31,7 @@ type Box = {
   bottom: number;
   width: number;
   height: number;
+  radius: number;
 };
 export default function Walkthrough({ request }: { request: number }) {
   const { page, revision, busy, error, navigate } = useApp();
@@ -215,6 +216,12 @@ export default function Walkthrough({ request }: { request: number }) {
       };
       const gap = length("--spacing-3", 12);
       const pad = length("--spacing-1", 4);
+      const rawRadius = parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 0;
+      const height = rect.height + pad * 2;
+      const radius =
+        rawRadius > 0
+          ? Math.min(rawRadius + pad, height / 2)
+          : length("--radius-element", 10);
       const next = {
         left: Math.max(0, rect.left - pad),
         top: Math.max(visibleTop, Math.min(innerHeight, rect.top - pad)),
@@ -224,7 +231,8 @@ export default function Walkthrough({ request }: { request: number }) {
           Math.min(visibleBottom, rect.bottom + pad),
         ),
         width: rect.width + pad * 2,
-        height: rect.height + pad * 2,
+        height,
+        radius,
       };
       setBox((old) =>
         old &&
@@ -425,7 +433,7 @@ export default function Walkthrough({ request }: { request: number }) {
     <>
       {b && (
         <>
-          {/* Four shields leave the real target clickable; the overlay never clones UI. */}
+          {/* Four invisible shields keep only the real target clickable; the rounded cutout casts the backdrop dim. */}
           {[
             {
               left: 0,
@@ -444,25 +452,30 @@ export default function Walkthrough({ request }: { request: number }) {
                 position: "fixed",
                 zIndex: 1000,
                 backgroundColor:
-                  "color-mix(in srgb, var(--color-overlay) 65%, transparent)",
+                  i === 0 && (busy || returning)
+                    ? "color-mix(in srgb, var(--color-overlay) 65%, transparent)"
+                    : "transparent",
                 ...style,
               }}
             />
           ))}
-          <VStack
-            aria-hidden="true"
-            style={{
-              position: "fixed",
-              pointerEvents: overview ? "auto" : "none",
-              zIndex: 1001,
-              left: b.left,
-              top: b.top,
-              width: b.right - b.left,
-              height: b.bottom - b.top,
-              borderRadius: "var(--radius-element)",
-              outline: "var(--spacing-0-5) solid var(--color-accent)",
-            }}
-          />
+          {!busy && !returning && (
+            <VStack
+              aria-hidden="true"
+              style={{
+                position: "fixed",
+                pointerEvents: overview ? "auto" : "none",
+                zIndex: 1001,
+                left: b.left,
+                top: b.top,
+                width: b.right - b.left,
+                height: b.bottom - b.top,
+                borderRadius: b.radius,
+                boxShadow:
+                  "0 0 0 var(--spacing-0-5) var(--color-accent), 0 0 0 9999px color-mix(in srgb, var(--color-overlay) 65%, transparent)",
+              }}
+            />
+          )}
         </>
       )}
       <Card
