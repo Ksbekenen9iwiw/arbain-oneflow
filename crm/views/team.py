@@ -10,8 +10,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
-from django.db import connection, transaction
-from django.http import HttpResponse, JsonResponse
+from django.db import IntegrityError, connection, transaction
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -64,11 +64,15 @@ def team_add(request):
     form = TeamMemberForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         password = temporary_password()
-        with transaction.atomic():
-            user = User.objects.create_user(form.cleaned_data['username'], password=password, first_name=form.cleaned_data['full_name'])
-            user.groups.add(Group.objects.get_or_create(name=form.cleaned_data['role'])[0])
-        _hand_over(request, user, password, True)
-        return redirect('/team/')
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(form.cleaned_data['username'], password=password, first_name=form.cleaned_data['full_name'])
+                user.groups.add(Group.objects.get_or_create(name=form.cleaned_data['role'])[0])
+        except IntegrityError:
+            form.add_error('username', 'Nama pengguna ini sudah dipakai.')
+        else:
+            _hand_over(request, user, password, True)
+            return redirect('/team/')
     return page(request, 'crm/form.html', {
         'form': form, 'heading': 'Tambah pengguna', 'submit_label': 'Buat akun', 'back_url': '/team/',
         'help_text': 'OneFlow membuat password sementara dan menampilkannya sekali setelah akun dibuat. Minta pengguna menggantinya di menu Ganti password.',
@@ -94,7 +98,9 @@ def team_reset(request, user_id):
 def team_active(request, user_id):
     require_role(request.user, {'MANAGER'})
     with transaction.atomic():
-        user = get_object_or_404(_members().select_for_update(), pk=user_id)
+        user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+        if not user.groups.filter(name__in=BUSINESS_ROLES).exists():
+            raise Http404
         if user.is_active:
             if user.pk == request.user.pk:
                 messages.error(request, 'Kamu tidak bisa menonaktifkan akunmu sendiri.')

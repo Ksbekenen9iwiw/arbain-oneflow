@@ -45,7 +45,7 @@ def draft_version(order):
 @atomic_write
 def update_draft(actor, order_id, customer_id, lines, version):
     require_role(actor, {'SALES', 'MANAGER'})
-    order = get_object_or_404(orders_for(actor).select_for_update(), pk=order_id)
+    order = get_object_or_404(orders_for(actor).select_for_update(of=('self',)), pk=order_id)
     if order.status != Order.Status.DRAFT:
         raise BusinessError('INVALID_STATE', 'Pesanan sudah berubah status. Kembali ke detail untuk melihat keadaan terbaru.')
     if not version or version != draft_version(order):

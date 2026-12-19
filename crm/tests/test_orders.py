@@ -243,3 +243,22 @@ class OrderConcurrencyTests(TransactionTestCase):
         product.balance.refresh_from_db()
         self.assertEqual((product.balance.on_hand, product.balance.reserved), (10, 8))
         self.assertCountEqual(list(models.Order.objects.values_list('status', flat=True)), ['CONFIRMED', 'DRAFT'])
+
+    def test_update_draft_locks_only_order_table_for_postgres(self):
+        from unittest import mock
+        from django.db.models import QuerySet
+        sales = make_user('sales_lock', 'SALES')
+        customer = make_customer(sales)
+        product = make_product(price_rupiah=50000, on_hand=10)
+        order = orders.create_draft(sales, customer.id, [{'product_id': product.id, 'quantity': 2}])
+        version = orders.draft_version(order)
+
+        calls = []
+        original = QuerySet.select_for_update
+        def spy(qs, *args, **kwargs):
+            calls.append((qs.model, kwargs.get('of')))
+            return original(qs, *args, **kwargs)
+        with mock.patch.object(QuerySet, 'select_for_update', spy):
+            orders.update_draft(sales, order.id, customer.id, [{'product_id': product.id, 'quantity': 3}], version)
+        self.assertIn((models.Order, ('self',)), calls)
+        self.assertEqual(order.lines.get(product=product).quantity, 3)

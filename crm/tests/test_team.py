@@ -112,3 +112,51 @@ class TeamTests(TestCase):
             call_command('ensure_manager')
         self.assertTrue(self.client.login(username='pemilik', password='kunci-awal-552'))
         self.assertEqual(self.client.get('/team/').status_code, 200)
+
+    def test_add_person_handles_concurrent_username_integrity_error(self):
+        from unittest import mock
+        from django.db import IntegrityError
+        self.client.force_login(self.manager)
+        with mock.patch('crm.views.team.User.objects.create_user', side_effect=IntegrityError('duplicate')):
+            response = self.client.post('/team/add/', {'full_name': 'Budi', 'username': 'budi', 'role': 'SALES'}, HTTP_X_ONEFLOW_PAGE='1')
+        self.assertEqual(response.status_code, 400)
+        errors = response.json()['data']['form']['fields']
+        username_field = next(field for field in errors if field['name'] == 'username')
+        self.assertIn('Nama pengguna ini sudah dipakai.', username_field['errors'])
+
+    def test_service_worker_skips_team_and_account_routes(self):
+        import re
+        response = self.client.get('/sw.js')
+        self.assertEqual(response.status_code, 200)
+        match = re.search(r'const SKIP = /([^;]+);', response.content.decode())
+        self.assertIsNotNone(match)
+        pattern = re.compile(match.group(1).rsplit('/', 1)[0])
+        for path in ('/team/', '/team/add/', '/team/backup/', '/account/password/', '/login/', '/logout/'):
+            self.assertIsNotNone(pattern.search(path), path)
+        self.assertIsNone(pattern.search('/orders/'))
+        self.assertIsNone(pattern.search('/customers/'))
+
+    def test_team_and_backup_set_no_store_header(self):
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get('/team/')['Cache-Control'], 'no-store')
+        self.assertEqual(self.client.get('/team/backup/')['Cache-Control'], 'no-store')
+
+    def test_deactivate_uses_postgres_safe_row_lock_and_rejects_non_member(self):
+        from unittest import mock
+        from django.db.models import QuerySet
+        self.client.force_login(self.manager)
+        outsider = User.objects.create_user('outsider', password='test-password-123')
+        self.assertEqual(self.client.post(f'/team/{outsider.pk}/active/').status_code, 404)
+        self.assertTrue(User.objects.get(pk=outsider.pk).is_active)
+
+        seen = []
+        original = QuerySet.select_for_update
+        def spy(qs, *args, **kwargs):
+            sql = str(qs.query)
+            seen.append((qs.query.distinct, ' JOIN ' in sql.upper(), qs.model))
+            return original(qs, *args, **kwargs)
+        with mock.patch.object(QuerySet, 'select_for_update', spy):
+            response = self.client.post(f'/team/{self.sales.pk}/active/')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(seen, [(False, False, User)])
+        self.assertFalse(User.objects.get(pk=self.sales.pk).is_active)
