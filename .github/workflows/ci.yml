@@ -60,7 +60,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.lock
 
-      - run: pip install --no-cache-dir -r requirements.lock
+      - run: pip install -r requirements.lock
       - run: python manage.py collectstatic --noinput
       - run: python manage.py check
       - run: python manage.py test
@@ -93,7 +93,7 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: pip install --no-cache-dir -r requirements.lock
+      - run: pip install -r requirements.lock
       - run: npm run test:e2e
 
       - uses: actions/upload-artifact@v4
