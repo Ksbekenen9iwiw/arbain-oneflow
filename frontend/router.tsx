@@ -16,6 +16,7 @@ import { Text } from "@/kit";
 import { Button } from "@/kit";
 import type { Page } from "./types";
 import { requestIssue, type RequestIssue } from "./requestState";
+import { EXCLUDED_PREFETCH_PATH, createPageCache } from "./pageCache";
 type AppContext = {
   page: Page;
   busy: boolean;
@@ -80,6 +81,11 @@ export function Router({
     controller = useRef<AbortController | null>(null);
   // Page data asked for while the pointer rests on a link; used only if the click follows within 5 seconds.
   const warm = useRef<{ url: string; at: number; response: Promise<Response> } | null>(null);
+  // Short in-memory SWR cache for read-only GET pages; cleared on every write/logout/user change.
+  const pageCache = useRef(createPageCache());
+  useEffect(() => {
+    pageCache.current.set(initial);
+  }, [initial]);
   const load = useCallback(
     async (
       url: string,
@@ -93,11 +99,16 @@ export function Router({
       controller.current = abort;
       const id = ++sequence.current;
       posting.current = !!data;
+      if (data) pageCache.current.clear();
       const previous = currentPage.current;
       const sameView = url.split("?")[0] === previous.url.split("?")[0];
-      // Another view: switch address, menu and page frame now; its data fills in when it arrives.
+      // Another view: show a fresh SWR snapshot if present, otherwise switch to the route frame at once.
       const instant =
         !data && !optimistic && !sameView && previous.screen !== "login";
+      const cached =
+        instant && previous.user?.id
+          ? pageCache.current.get(previous.user.id, url)
+          : null;
       if (previous.screen !== "login" && previous.screen !== "loading")
         listScroll.current.set(
           previous.url,
@@ -109,17 +120,24 @@ export function Router({
       if (optimistic)
         setPage({ ...previous, data: { ...previous.data, ...optimistic } });
       if (instant) {
-        const loading = { ...previous, screen: "loading", url, messages: [] };
-        currentPage.current = loading;
-        setPage(loading);
+        if (cached) {
+          restoreScroll.current = listScroll.current.get(cached.url) || [];
+          currentPage.current = cached;
+          setPage(cached);
+          setRevision((v) => v + 1);
+        } else {
+          const loading = { ...previous, screen: "loading", url, messages: [] };
+          currentPage.current = loading;
+          setPage(loading);
+        }
         if (!replace && location.pathname + location.search !== url) {
           historyIndex.current += 1;
           history.pushState({ oneflowIndex: historyIndex.current }, "", url);
         }
       }
-      setBusy(true);
+      setBusy(!cached);
       setRequestKind(data ? "write" : "read");
-      setRefreshing(!data && sameView && previous.screen !== "loading");
+      setRefreshing(Boolean(cached) || (!data && sameView && previous.screen !== "loading"));
       setIssue(null);
       const warmed =
         !data && warm.current?.url === url && Date.now() - warm.current.at < 5000
@@ -165,15 +183,35 @@ export function Router({
           ["form", "order_form", "product_edit", "login", "today"].includes(
             next.screen,
           );
+        if (next.screen === "login" || next.user?.id !== previous.user?.id) {
+          pageCache.current.clear();
+          listScroll.current.clear();
+        } else if (!data && response.ok) {
+          pageCache.current.set(next);
+        }
         restoreScroll.current =
-          next.screen !== "login" ? listScroll.current.get(next.url) || [] : [];
-        if (next.screen === "login") listScroll.current.clear();
+          next.screen !== "login"
+            ? cached
+              ? Array.from(
+                  document.querySelectorAll("[data-oneflow-scroll]"),
+                  (el) => el.scrollTop,
+                )
+              : listScroll.current.get(next.url) || []
+            : [];
         currentPage.current = next;
         const commit = () => {
           setPage(next);
-          setRevision((v) => v + 1);
+          if (
+            !cached ||
+            next.screen !== cached.screen ||
+            next.url !== cached.url ||
+            next.messages.length > 0
+          ) {
+            setRevision((v) => v + 1);
+          }
         };
         const changedView =
+          !cached &&
           previous.screen !== "loading" &&
           (next.screen !== previous.screen ||
             next.url.split("?")[0] !== previous.url.split("?")[0]);
@@ -195,7 +233,9 @@ export function Router({
           historyIndex.current += 1;
           history.pushState({ oneflowIndex: historyIndex.current }, "", target);
         }
-        const samePath = !data && sameView && previous.screen !== "loading";
+        const samePath =
+          Boolean(cached) ||
+          (!data && sameView && previous.screen !== "loading");
         requestAnimationFrame(() => {
           const invalid =
             !response.ok && data
@@ -235,12 +275,15 @@ export function Router({
               data,
             );
             dirty.current = false;
-          } else setIssue(requestIssue(url, !!data, replace));
+          } else if (!cached) {
+            setIssue(requestIssue(url, !!data, replace));
+          }
         }
       } finally {
         if (id === sequence.current) {
           posting.current = false;
           setBusy(false);
+          setRefreshing(false);
         }
       }
     },
@@ -365,7 +408,7 @@ export function Router({
             !url.hash &&
             !posting.current &&
             !dirty.current &&
-            !/^\/(logout|login|design-system|team\/backup|company-data\/source)/.test(url.pathname) &&
+            !EXCLUDED_PREFETCH_PATH.test(url.pathname) &&
             url.pathname !== currentPage.current.url.split("?")[0] &&
             !(warm.current?.url === target && Date.now() - warm.current.at < 5000)
           )

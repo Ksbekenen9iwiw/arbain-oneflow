@@ -22,6 +22,7 @@ import type { Page } from "./types";
 import { playMotion } from "./motion";
 import { LoadingContent, type LoadingKind } from "./Loading";
 import { salesGreeting } from "./dashboard";
+import { SKELETON_DELAY_MS } from "./pageCache";
 
 const loaders = {
   company_archive: () => import("./routes/company/CompanyArchive"),
@@ -128,6 +129,15 @@ const frames: [RegExp, LoadingKind, string?][] = [
 function RouteSkeleton() {
   const { page } = useApp();
   const path = page.url.split("?")[0];
+  const [showShimmer, setShowShimmer] = useState(false);
+  useEffect(() => {
+    setShowShimmer(false);
+    const timer = globalThis.setTimeout(
+      () => setShowShimmer(true),
+      SKELETON_DELAY_MS,
+    );
+    return () => globalThis.clearTimeout(timer);
+  }, [path]);
   const [, kind, known] = frames.find(([pattern]) => pattern.test(path)) || [
     null,
     "list" as const,
@@ -140,19 +150,19 @@ function RouteSkeleton() {
         : page.role === "MANAGER"
           ? "Dashboard manajer"
           : "Dashboard";
+  const header = title ? (
+    <PageHeader
+      title={title}
+      description={path === "/" ? dateLabel(page.today) : undefined}
+    />
+  ) : undefined;
   return (
     <div role="status" aria-label="Memuat halaman" aria-busy="true" className="h-full">
-      <LoadingContent
-        kind={kind}
-        header={
-          title ? (
-            <PageHeader
-              title={title}
-              description={path === "/" ? dateLabel(page.today) : undefined}
-            />
-          ) : undefined
-        }
-      />
+      {showShimmer ? (
+        <LoadingContent kind={kind} header={header} />
+      ) : (
+        <Layout height="fill" header={header} content={<LayoutContent padding={6} />} />
+      )}
     </div>
   );
 }
