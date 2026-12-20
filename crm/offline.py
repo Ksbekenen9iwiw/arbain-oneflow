@@ -132,8 +132,9 @@ def sync_token(request):
 
 def service_worker(request):
     from crm.frontend import assets
-    built = assets()
+    built = assets(offline=True)
     files = [path for path in [built['js'], *built['css'], *built['preload']] if path]
+    files.append(settings.STATIC_URL + 'crm/bootstrap.js')
     source = (settings.BASE_DIR / 'crm/static/crm/sw.js').read_text(encoding='utf-8')
     version = sha256((source + ''.join(files)).encode()).hexdigest()[:12]
     body = f'const PRECACHE = {json.dumps(files)};\nconst VERSION = {json.dumps(version)};\n{source}'

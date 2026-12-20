@@ -19,6 +19,7 @@ import { VStack, Button, Banner, PageHeader, Text, dateLabel } from "./ui";
 import { Router, useApp } from "./router";
 import Shell from "./components/Shell";
 import type { Page } from "./types";
+import { owner, remember, selectOwner } from "./offlinePages";
 import { playMotion } from "./motion";
 import { LoadingContent, type LoadingKind } from "./Loading";
 import { salesGreeting } from "./dashboard";
@@ -72,7 +73,7 @@ const prefetched = new Set<string>();
 function prefetchLoader(key: keyof typeof loaders) {
   if (prefetched.has(key)) return;
   prefetched.add(key);
-  void loaders[key]();
+  void loaders[key]().catch(() => prefetched.delete(key));
 }
 
 function prefetchRoute(pathname: string) {
@@ -220,6 +221,10 @@ function App() {
       (["today", "customers", "orders", "samples", "stock"] as const).forEach(
         prefetchLoader,
       );
+      if (!navigator.serviceWorker?.controller)
+        (["crm_form", "order_form", "stock_form", "sample_form", "customer_detail",
+          "order_detail", "sample_detail", "product_detail", "activity_detail"] as const)
+          .forEach(prefetchLoader);
     };
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(warm, { timeout: 1500 });
@@ -373,6 +378,8 @@ function App() {
 const initial: Page = JSON.parse(
   document.getElementById("oneflow-page")!.textContent!,
 );
+if (!navigator.onLine && initial.screen === "today") initial.savedAt = initial.now;
+else void selectOwner(owner(initial)).then(() => remember(initial)).catch(() => {});
 createRoot(document.getElementById("oneflow-root")!).render(
   <I18nProvider locale="id-ID">
     <TemplateCopyProvider translate={translateCopy}>
