@@ -4,7 +4,6 @@ import { IconRefresh } from "@/icons";
 import { Banner, Button, Icon, Token, useToast } from "@/kit";
 import { cx } from "@/utils/cx";
 import {
-  clearSavedPages,
   list,
   prune,
   registerServiceWorker,
@@ -12,9 +11,9 @@ import {
   retry,
   subscribe,
   sync,
-  warm,
   type QueueItem,
 } from "./offline";
+import { owner, warm, warmHome, workPages } from "./offlinePages";
 import { useApp } from "./router";
 import { dateLabel } from "./ui";
 
@@ -56,9 +55,11 @@ export function useSync() {
   const { page, navigate } = useApp();
   const userId = page.user?.id || "";
   const online = useOnline();
-  const toast = useToast();
-  const [items, setItems] = useState<QueueItem[]>([]);
+  const toast = useRef(useToast()).current;
+  const [records, setItems] = useState<QueueItem[]>([]);
+  const items = records.filter((item) => item.userId === userId);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [preparedFor, setPreparedFor] = useState("");
 
   const refresh = useCallback(() => {
     if (userId) void list(userId).then(setItems, () => setItems([]));
@@ -71,26 +72,19 @@ export function useSync() {
 
   const send = useCallback(async () => {
     if (!userId || !navigator.onLine) return;
-    const result = await sync(userId);
+    const result = await sync(userId).catch(() => null);
+    if (!result) return;
+    refresh();
     setNeedsLogin(result.needsLogin);
     if (result.sent)
       toast({
         body: `${result.sent} catatan dari perangkat ini sudah tersinkron.`,
         status: "success",
       });
-  }, [userId, toast]);
+  }, [userId, toast, refresh]);
 
   useEffect(() => {
-    registerServiceWorker();
-  }, []);
-  // A different person on this device must not open the previous one's pages.
-  useEffect(() => {
-    const previous = localStorage.getItem("oneflow:offline-user");
-    if (previous !== userId) {
-      if (previous) clearSavedPages();
-      localStorage.setItem("oneflow:offline-user", userId);
-    }
-    if (userId) void prune(userId);
+    if (userId) void prune(userId).catch(() => {});
   }, [userId]);
   useEffect(() => {
     if (!online) return;
@@ -105,28 +99,42 @@ export function useSync() {
 
   // Keep the day's work on the device: the screens of this role and the
   // records linked from the page in view.
-  const warmed = useRef("");
+  const id = owner(page);
   useEffect(() => {
-    if (!userId || !online || warmed.current === page.url) return;
-    warmed.current = page.url;
+    if (!id || !online) return;
+    const controller = new AbortController();
+    setPreparedFor("");
+    void Promise.all([
+      registerServiceWorker(),
+      warmHome(id, controller.signal),
+      warm(workPages(page.role), id, controller.signal),
+    ])
+      .then(([ready, saved, prepared]) => {
+        if (!controller.signal.aborted && ready && saved && prepared) setPreparedFor(id);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [id, online, page.role]);
+
+  useEffect(() => {
+    if (!id || !online) return;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      const base =
-        page.role === "WAREHOUSE"
-          ? ["/", "/orders/", "/stock/", "/samples/"]
-          : ["/", "/customers/", "/orders/", "/samples/", "/stock/", "/orders/new/"];
-      if (page.role === "MANAGER") base.push("/attention/");
       const linked = Array.from(
         document.querySelectorAll<HTMLAnchorElement>("main a[href^='/']"),
         (a) => a.getAttribute("href") || "",
-      ).filter((href) => /^\/(customers|orders|products|samples)\/\d+\//.test(href));
-      void warm([...base, ...linked]);
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [userId, online, page.url, page.role]);
+      ).filter((href) => /^\/(customers|orders|products|samples|stock|activities)\/(\d+|new)\//.test(href));
+      void warm(linked, id, controller.signal);
+    }, 500);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [id, online, page.url]);
 
   const waiting = items.filter((i) => i.status === "waiting" || i.status === "syncing");
   const rejected = items.filter((i) => i.status === "rejected");
-  return { items, waiting, rejected, online, needsLogin, send, navigate };
+  return { items, waiting, rejected, online, needsLogin, send, navigate, canReopen: !!id && preparedFor === id };
 }
 
 export type SyncState = ReturnType<typeof useSync>;
@@ -190,6 +198,16 @@ export function SyncPanel({
         closeLabel="Tutup"
       />
       <ModalBody className="flex flex-col gap-3 pb-5">
+        {online && !state.canReopen && (
+          <Banner
+            status="warning"
+            title="Jangan tutup tab dulu"
+            description="OneFlow belum siap dibuka ulang tanpa koneksi. Biarkan tab ini terbuka saat bekerja offline."
+          />
+        )}
+        {online && state.canReopen && (
+          <Banner status="success" title="Formulir utama siap digunakan offline" />
+        )}
         {needsLogin && (
           <Banner
             status="warning"

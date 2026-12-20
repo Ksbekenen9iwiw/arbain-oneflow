@@ -132,7 +132,7 @@ def encode(value, role):
     return [encode(item, role) for item in value]
 
 
-def assets(entry_key='frontend/main.tsx'):
+def assets(entry_key='frontend/main.tsx', *, offline=False):
     manifest_path = settings.BASE_DIR / 'crm/static/crm/react/.vite/manifest.json'
     if not manifest_path.exists():
         return {'js': '', 'css': [], 'preload': []}
@@ -147,6 +147,9 @@ def assets(entry_key='frontend/main.tsx'):
         chunk = manifest[key]
         for dependency in chunk.get('imports', []):
             visit(dependency)
+        if offline:
+            for dependency in chunk.get('dynamicImports', []):
+                visit(dependency)
         for path in chunk.get('css', []):
             if prefix + path not in css:
                 css.append(prefix + path)
@@ -194,6 +197,8 @@ def render_page(request, template, context=None, status=200, screen=None):
         response = JsonResponse(payload, status=status)
     else:
         response = render(request, template, context, status=status)
+        if role and request.path == '/':
+            response['X-OneFlow-Owner'] = f'{user.pk}:{role}'
     response['Cache-Control'] = 'no-store'
     patch_vary_headers(response, ['Cookie', 'X-OneFlow-Page'])
     return response

@@ -21,8 +21,14 @@ export function requestIssue(
     return {
       title: "Tindakan ini butuh koneksi",
       description:
-        "Server harus memeriksa stok terbaru dulu, jadi tidak bisa diantrekan. Coba lagi saat tersambung.",
+        "Tindakan ini perlu diperiksa langsung oleh server. Coba lagi saat tersambung.",
       retry: null,
+    };
+  if (!isWrite && globalThis.navigator?.onLine === false)
+    return {
+      title: "Halaman belum tersimpan di perangkat",
+      description: "Buka halaman ini saat terhubung agar tersedia tanpa koneksi.",
+      retry: { url, replace },
     };
   return isWrite
     ? {
@@ -34,7 +40,7 @@ export function requestIssue(
     : {
         title: "Halaman belum berhasil dimuat",
         description:
-          "Periksa koneksi, lalu coba lagi.",
+          "Periksa koneksi, lalu coba lagi. Halaman sebelumnya tetap tersedia.",
         retry: { url, replace },
       };
 }

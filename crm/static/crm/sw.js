@@ -1,8 +1,7 @@
 // OneFlow service worker. PRECACHE and VERSION are prepended by the server.
-// Pages are fetched from the network first; the last copy answers when the
-// network does not. Writes are never handled here: the app queues them.
+// The router owns JSON snapshots and writes, even before the first activation.
 const STATIC = `oneflow-static-${VERSION}`;
-const PAGES = "oneflow-pages";
+const PAGES = "oneflow-snapshots";
 const SKIP = /^\/(login|logout|assistant|sync|team|account|sw\.js|manifest\.webmanifest)(\/|$)/;
 
 self.addEventListener("install", (event) => {
@@ -21,7 +20,8 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("oneflow-static-") && key !== STATIC)
+            .filter((key) => key === "oneflow-pages" ||
+              (key.startsWith("oneflow-static-") && key !== STATIC))
             .map((key) => caches.delete(key)),
         ),
       )
@@ -29,43 +29,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-self.addEventListener("message", (event) => {
-  // Signing out, or another person signing in, must not leave pages behind.
-  if (event.data === "clear-pages") event.waitUntil(caches.delete(PAGES));
-});
-
-// The same URL answers with HTML or with JSON, so the two are stored apart.
-const pageKey = (request, url) =>
-  url.origin +
-  url.pathname +
-  url.search +
-  (url.search ? "&" : "?") +
-  (request.headers.get("X-OneFlow-Page") === "1" ? "__json" : "__html");
-
-async function fromNetwork(request, url) {
-  const cache = await caches.open(PAGES);
-  const key = pageKey(request, url);
+async function navigate(request) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(request);
-    // A redirect to the login page is not this page; do not keep it.
-    if (response.ok && !response.redirected) {
-      const copy = response.clone();
-      const headers = new Headers(copy.headers);
-      headers.set("X-OneFlow-Saved", new Date().toISOString());
-      cache.put(key, new Response(await copy.blob(), { status: 200, headers }));
-    }
-    return response;
+    if (self.navigator.onLine !== false)
+      return await fetch(request, { signal: controller.signal });
   } catch (error) {
-    const saved = await cache.match(key);
-    if (saved) return saved;
-    // Opened cold on a page only kept as data: start the app from the home
-    // copy; it then loads the page asked for from its saved data.
-    if (request.mode === "navigate") {
-      const home = await cache.match(url.origin + "/?__html");
-      if (home) return home;
-    }
-    throw error;
+    if (request.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
   }
+  // The router restores the requested URL after booting from this shell.
+  const home = await caches.match("/", { cacheName: PAGES, ignoreVary: true });
+  return home || new Response("Halaman belum tersimpan. Buka OneFlow saat terhubung.", {
+    status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 async function fromStatic(request) {
@@ -80,8 +59,10 @@ async function fromStatic(request) {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.method !== "GET" || url.origin !== self.location.origin || SKIP.test(url.pathname)) return;
   if (url.pathname.startsWith("/static/")) event.respondWith(fromStatic(request));
-  else if (!SKIP.test(url.pathname) && !url.searchParams.has("format"))
-    event.respondWith(fromNetwork(request, url));
+  else if (request.mode === "navigate" &&
+    /^\/($|customers\/|products\/|activities\/|orders\/|stock\/|samples\/|attention\/)/.test(url.pathname)
+    && !url.searchParams.has("format"))
+    event.respondWith(navigate(request));
 });

@@ -41,6 +41,50 @@ async function selectOption(page: Page, label: string, optionText: RegExp | stri
   await option.click();
 }
 
+test.describe("Offline orders", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("opens a saved form offline, removes a line and syncs the draft once after reload", async ({ page, context }) => {
+    const assertClean = attachErrorGuard(page);
+    await loginAs(page, "nadia");
+    await page.getByRole("button", { name: "Nanti saja" }).click();
+    await page.getByRole("button", { name: /Antrean sinkron:/ }).click();
+    await expect(page.getByText("Formulir utama siap digunakan offline")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await context.setOffline(true);
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: /Pesanan/ }).click();
+    await page.getByRole("link", { name: "Buat pesanan" }).first().click();
+    await expect(page.getByRole("heading", { name: "Buat pesanan" })).toBeVisible();
+    await selectOption(page, "Pelanggan", /Apotek Sehat/);
+    await page.getByRole("button", { name: "Lanjut" }).click();
+    await selectOption(page, "Produk 1", /MADU01/);
+    await page.getByRole("textbox", { name: "Jumlah produk 1" }).fill("2");
+    await page.getByRole("button", { name: "Tambah produk" }).click();
+    await page.getByRole("button", { name: "Hapus produk 2" }).click();
+    await page.getByRole("button", { name: "Lanjut" }).click();
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    const pending = page.getByRole("button", { name: /Antrean sinkron: Offline · 1 menunggu/ });
+    await expect(pending).toBeVisible();
+    await page.reload();
+    await expect(pending).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Pelanggan" })).toBeVisible();
+    await pending.click();
+    let submissions = 0;
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/orders/new/") submissions++;
+    });
+    await context.setOffline(false);
+    const queue = page.getByRole("dialog", { name: "Antrean sinkron" });
+    await queue.getByRole("button", { name: "Lihat" }).click();
+    await expect(page).toHaveURL(/\/orders\/\d+\//);
+    await expect(page.getByRole("button", { name: "Konfirmasi pesanan" })).toBeVisible();
+    expect(submissions).toBe(1);
+    await logout(page);
+    await expect.poll(() => page.evaluate(() => caches.has("oneflow-snapshots"))).toBe(false);
+    assertClean();
+  });
+});
+
 test.describe("OneFlow E2E", () => {
   test("design system page loads without signing in", async ({ page }) => {
     const assertClean = attachErrorGuard(page);

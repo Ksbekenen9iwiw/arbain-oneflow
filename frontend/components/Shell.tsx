@@ -514,8 +514,10 @@ export default function Shell({ children }: { children: ReactNode }) {
             <Banner
               container="section"
               status="warning"
-              title={`Tanpa koneksi. Data per ${dateLabel(page.savedAt || page.now, true)}, bisa sudah berubah.`}
-              description="Yang kamu isi disimpan di perangkat dan dikirim saat tersambung. Stok dan status diputuskan server."
+              title={`${syncState.online ? "Salinan perangkat" : "Tanpa koneksi"}. Data per ${dateLabel(page.savedAt || page.now, true)}, bisa sudah berubah.`}
+              description={syncState.online
+                ? "Muat ulang untuk mengambil data terbaru. Stok dan status diputuskan server."
+                : "Yang kamu isi disimpan di perangkat dan dikirim saat tersambung. Stok dan status diputuskan server."}
             />
           </div>
         )}

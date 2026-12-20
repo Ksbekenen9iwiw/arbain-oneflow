@@ -1,4 +1,5 @@
-import { canQueue, enqueue, newKey } from "./offline";
+import { postOrQueue, QueueStorageError, requestJSON } from "./offline";
+import { freshOperation, owner, remember, savedPage, selectOwner } from "./offlinePages";
 import { flushSync } from "react-dom";
 import {
   createContext,
@@ -80,7 +81,7 @@ export function Router({
     posting = useRef(false),
     controller = useRef<AbortController | null>(null);
   // Page data asked for while the pointer rests on a link; used only if the click follows within 5 seconds.
-  const warm = useRef<{ url: string; at: number; response: Promise<Response> } | null>(null);
+  const warm = useRef<{ url: string; at: number; response: ReturnType<typeof requestJSON> } | null>(null);
   // Short in-memory SWR cache for read-only GET pages; cleared on every write/logout/user change.
   const pageCache = useRef(createPageCache());
   useEffect(() => {
@@ -104,7 +105,7 @@ export function Router({
       const sameView = url.split("?")[0] === previous.url.split("?")[0];
       // Another view: show a fresh SWR snapshot if present, otherwise switch to the route frame at once.
       const instant =
-        !data && !optimistic && !sameView && previous.screen !== "login";
+        navigator.onLine && !data && !optimistic && !sameView && previous.screen !== "login";
       const cached =
         instant && previous.user?.id
           ? pageCache.current.get(previous.user.id, url)
@@ -127,7 +128,7 @@ export function Router({
           setRevision((v) => v + 1);
         } else {
           const loading = { ...previous, screen: "loading", url, messages: [] };
-          currentPage.current = loading;
+          // Keep the last usable page for rollback if the connection drops.
           setPage(loading);
         }
         if (!replace && location.pathname + location.search !== url) {
@@ -140,53 +141,69 @@ export function Router({
       setRefreshing(Boolean(cached) || (!data && sameView && previous.screen !== "loading"));
       setIssue(null);
       const warmed =
-        !data && warm.current?.url === url && Date.now() - warm.current.at < 5000
+        navigator.onLine && !data && warm.current?.url === url && Date.now() - warm.current.at < 5000
           ? warm.current.response
           : null;
       warm.current = null;
-      // Every write carries a key, so sending it again later cannot run it twice.
-      const key = data ? newKey() : "";
       try {
-        const request = () =>
-          fetch(url, {
-            method: data ? "POST" : "GET",
-            body: data,
-            credentials: "same-origin",
-            headers: data
-              ? { "X-OneFlow-Page": "1", "X-OneFlow-Key": key }
-              : { "X-OneFlow-Page": "1" },
-            signal: abort.signal,
-          });
-        const response = warmed ? await warmed.catch(request) : await request();
-        if (
-          !response.headers.get("content-type")?.includes("application/json")
-        ) {
-          if (!data && response.ok) {
+        const answer = data
+          ? await postOrQueue(url, data, {
+              userId: previous.user?.id,
+              now: previous.now,
+              savedAt: previous.savedAt,
+              label: document.querySelector("h1")?.textContent?.trim() || "Perubahan",
+            }, abort.signal)
+          : await (warmed ?? requestJSON(url, {
+              headers: { "X-OneFlow-Page": "1" },
+              signal: abort.signal,
+            })).catch(() => undefined);
+        if (id !== sequence.current) return;
+        if (!answer && data) {
+          dirty.current = false;
+          currentPage.current = freshOperation(previous);
+          setPage(currentPage.current);
+          setRevision((value) => value + 1);
+          return;
+        }
+        const response = answer?.response;
+        const next: Page | undefined = !response || (!data && response.status >= 500)
+          ? await savedPage(url, owner(previous))
+          : answer?.payload;
+        if (id !== sequence.current) return;
+        if (!next?.screen) {
+          if (!data && response?.ok && !next) {
             window.location.assign(response.url);
             return;
           }
-          throw new Error(
-            "Respons server tidak dapat dibaca. Periksa halaman sebelum mengirim ulang.",
-          );
+          if (data && answer?.payload?.message) {
+            setIssue({ title: "Perubahan ditolak", description: answer.payload.message, retry: null });
+            return;
+          }
+          throw new Error("Respons server tidak dapat dibaca.");
         }
-        const next: Page = await response.json();
-        if (id !== sequence.current) return;
-        next.savedAt = response.headers.get("X-OneFlow-Saved") || undefined;
-        next.url =
-          new URL(response.url).pathname + new URL(response.url).search;
-        if (next.screen === "order_detail" && next.data.detail_url)
-          next.url = next.data.detail_url;
-        if (next.data.canonical_url) next.url = next.data.canonical_url;
+        const ok = !!next.savedAt || !!response?.ok;
+        if (response && !next.savedAt) {
+          const target = new URL(response.url);
+          next.url = target.pathname + target.search;
+          if (next.screen === "order_detail" && next.data.detail_url)
+            next.url = next.data.detail_url;
+          if (next.data.canonical_url) next.url = next.data.canonical_url;
+          if (owner(next) !== owner(previous))
+            await selectOwner(owner(next)).catch(() => {});
+          if (id !== sequence.current) return;
+          if (response.ok && (!data || response.redirected))
+            void remember(next).catch(() => {});
+        }
         dirty.current =
-          !response.ok &&
+          !ok &&
           !!data &&
           ["form", "order_form", "product_edit", "login", "today"].includes(
             next.screen,
           );
-        if (next.screen === "login" || next.user?.id !== previous.user?.id) {
+        if (next.screen === "login" || owner(next) !== owner(previous)) {
           pageCache.current.clear();
           listScroll.current.clear();
-        } else if (!data && response.ok) {
+        } else if (!data && ok) {
           pageCache.current.set(next);
         }
         restoreScroll.current =
@@ -200,6 +217,7 @@ export function Router({
             : [];
         currentPage.current = next;
         const commit = () => {
+          if (id !== sequence.current) return;
           setPage(next);
           if (
             !cached ||
@@ -238,7 +256,7 @@ export function Router({
           (!data && sameView && previous.screen !== "loading");
         requestAnimationFrame(() => {
           const invalid =
-            !response.ok && data
+            !ok && data
               ? document.querySelector(
                   '[aria-invalid="true"], [data-form-errors]',
                 )
@@ -255,26 +273,19 @@ export function Router({
             heading.focus({ preventScroll: true });
           }
         });
-      } catch (e) {
-        if (
-          id === sequence.current &&
-          !(e instanceof DOMException && e.name === "AbortError")
-        ) {
-          if (optimistic) setPage(currentPage.current);
-          const user = currentPage.current.user;
-          if (data && user && canQueue(url)) {
-            // Keep the write on the device; it is sent when the connection returns.
-            await enqueue(
-              {
-                key,
-                url,
-                userId: user.id,
-                basedOn: currentPage.current.now || new Date().toISOString(),
-                label: document.querySelector("h1")?.textContent?.trim() || "Perubahan",
-              },
-              data,
-            );
-            dirty.current = false;
+      } catch (error) {
+        if (id === sequence.current && !abort.signal.aborted) {
+          if (!data && !cached) {
+            setPage(previous);
+            history.replaceState({ oneflowIndex: historyIndex.current }, "", previous.url);
+          }
+          if (error instanceof QueueStorageError) {
+            dirty.current = true;
+            setIssue({
+              title: error.message,
+              description: "Isian tetap tersedia. Periksa ruang penyimpanan perangkat dan koneksi.",
+              retry: null,
+            });
           } else if (!cached) {
             setIssue(requestIssue(url, !!data, replace));
           }
@@ -339,8 +350,8 @@ export function Router({
     // Offline, the service worker may start the app from the saved home page.
     if (
       initial.screen !== "login" &&
-      !navigator.onLine &&
-      initial.url.split("?")[0] !== location.pathname
+      initial.url === "/" &&
+      location.pathname + location.search !== "/"
     )
       void load(location.pathname + location.search, undefined, true);
     const beforeUnload = (e: BeforeUnloadEvent) => {
@@ -413,7 +424,7 @@ export function Router({
             !(warm.current?.url === target && Date.now() - warm.current.at < 5000)
           )
           {
-            const response = fetch(target, {
+            const response = requestJSON(target, {
               credentials: "same-origin",
               headers: { "X-OneFlow-Page": "1" },
             });

@@ -21,8 +21,33 @@ export interface QueueItem {
 }
 
 /** These need an answer from the server before anything else may happen. */
-const ONLINE_ONLY = /^\/(orders\/\d+\/confirm|assistant|team|account|login|logout)\//;
-export const canQueue = (url: string) => !ONLINE_ONLY.test(url.split("?")[0]);
+const ONLINE_ONLY = /^\/(orders\/\d+\/confirm|assistant|team|account|login|logout)(\/|$)/;
+export const canQueue = (url: string) =>
+  /^\/(?!\/)/.test(url) && !ONLINE_ONLY.test(url.split("?")[0]);
+
+// A device may still report "online" while Wi-Fi has no internet access.
+// Keep the deadline in effect through the response body, not just the headers.
+export async function requestJSON(url: string, init: RequestInit = {}) {
+  if (navigator.onLine === false) throw new TypeError("Offline");
+  const connection = new AbortController();
+  const offline = () => connection.abort();
+  const timer = setTimeout(offline, init.body ? 15000 : 8000);
+  window.addEventListener("offline", offline);
+  const cancel = init.signal;
+  cancel?.addEventListener("abort", offline);
+  try {
+    cancel?.throwIfAborted();
+    const response = await fetch(url, { ...init, signal: connection.signal });
+    const payload = response.headers.get("content-type")?.includes("application/json")
+      ? await response.json()
+      : null;
+    return { response, payload };
+  } finally {
+    clearTimeout(timer);
+    window.removeEventListener("offline", offline);
+    cancel?.removeEventListener("abort", offline);
+  }
+}
 
 export const newKey = () =>
   typeof crypto.randomUUID === "function"
@@ -48,9 +73,10 @@ async function run<T>(
 ): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const request = work(db.transaction(STORE, mode).objectStore(STORE));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    const transaction = db.transaction(STORE, mode);
+    const request = work(transaction.objectStore(STORE));
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error);
   });
 }
 
@@ -80,23 +106,71 @@ export async function remove(key: string) {
 
 /** The server refused this write and kept that answer, so a new attempt needs a new key. */
 export async function retry(item: QueueItem) {
-  await run("readwrite", (store) => store.delete(item.key));
-  await put({ ...item, key: newKey(), status: "waiting", message: "" });
+  await run("readwrite", (store) => {
+    const read = store.get(item.key);
+    read.onsuccess = () => {
+      const current: QueueItem | undefined = read.result;
+      if (current?.status !== "rejected" || current.userId !== item.userId) return;
+      store.delete(item.key);
+      store.add({ ...current, key: newKey(), status: "waiting", message: "" });
+    };
+    return read;
+  });
+  changed();
 }
 
 export async function enqueue(
   item: Pick<QueueItem, "key" | "url" | "label" | "userId" | "basedOn">,
   data: FormData,
 ) {
+  if (!canQueue(item.url)) throw new Error("Tindakan ini butuh koneksi");
   await put({
     ...item,
-    entries: Array.from(data.entries()),
+    entries: Array.from(data.entries()).filter(([name]) => name !== "csrfmiddlewaretoken"),
     createdAt: new Date().toISOString(),
     status: "waiting",
     message: "",
     resultUrl: "",
   });
   window.dispatchEvent(new Event("oneflow:queued"));
+}
+
+export class QueueStorageError extends Error {}
+
+export async function postOrQueue(
+  url: string,
+  data: FormData,
+  source: { userId?: string; now?: string; savedAt?: string; label: string },
+  signal: AbortSignal,
+) {
+  const key = newKey();
+  const queueable = source.userId && canQueue(url);
+  try {
+    const answer = await requestJSON(url, {
+      method: "POST",
+      body: data,
+      headers: {
+        "X-OneFlow-Page": "1",
+        "X-OneFlow-Key": key,
+        ...(source.savedAt && queueable
+          ? { "X-OneFlow-Queued": "1", "X-OneFlow-Based-On": source.savedAt }
+          : {}),
+      },
+      signal,
+    });
+    if (answer.response.status >= 500) throw new Error("Server belum tersedia");
+    return answer;
+  } catch (error) {
+    if (!queueable || !source.userId || signal.aborted) throw error;
+    try {
+      await enqueue({
+        key, url, userId: source.userId, label: source.label,
+        basedOn: source.savedAt || source.now || new Date().toISOString(),
+      }, data);
+    } catch (cause) {
+      throw new QueueStorageError("Perubahan belum masuk antrean", { cause });
+    }
+  }
 }
 
 /** Reasons a page payload gives for refusing a write. */
@@ -122,38 +196,65 @@ function reasons(payload: any): string {
 }
 
 export type SyncResult = { sent: number; needsLogin: boolean };
-let running: Promise<SyncResult> | null = null;
+const running = new Map<string, Promise<SyncResult>>();
 
 /** Sends waiting writes oldest first. Stops at the first one that cannot reach the server. */
 export function sync(userId: string): Promise<SyncResult> {
-  return (running ??= send(userId).finally(() => (running = null)));
+  const active = running.get(userId);
+  if (active) return active;
+  const work = () => send(userId);
+  const result = navigator.locks
+    ? navigator.locks.request(`oneflow:sync:${userId}`, work)
+    : work();
+  const task = result.finally(() => running.delete(userId));
+  running.set(userId, task);
+  return task;
+}
+
+// Another item can be cancelled while a previous request is in flight.
+async function claim(key: string, userId: string) {
+  let item: QueueItem | undefined;
+  await run("readwrite", (store) => {
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const current: QueueItem | undefined = read.result;
+      if (current?.userId !== userId ||
+          (current.status !== "waiting" && current.status !== "syncing")) return;
+      item = current;
+      store.put({ ...item, status: "syncing" });
+    };
+    return read;
+  });
+  if (item) changed();
+  return item;
 }
 
 async function send(userId: string): Promise<SyncResult> {
   const result = { sent: 0, needsLogin: false };
-  const waiting = (await list(userId)).some((item) => item.status === "waiting");
-  if (!waiting || !navigator.onLine) return result;
+  if (!navigator.onLine) return result;
+  // A reload or process kill can leave a write mid-sync. Reuse its original key.
+  const pending = (item: QueueItem) => item.status === "waiting" || item.status === "syncing";
+  if (!(await list(userId)).some(pending)) return result;
   // The session may have ended, or been replaced, while the device was offline.
   let csrf = "";
   try {
-    const token = await (
-      await fetch("/sync/token/", { credentials: "same-origin" })
-    ).json();
-    if (token.user !== userId) return { sent: 0, needsLogin: true };
+    const { payload: token } = await requestJSON("/sync/token/");
+    if (token?.user !== userId || !token.csrf) return { sent: 0, needsLogin: true };
     csrf = token.csrf;
   } catch {
     return result;
   }
-  for (const item of await list(userId)) {
-    if (item.status !== "waiting") continue;
+  for (const candidate of await list(userId)) {
+    if (!pending(candidate)) continue;
     if (!navigator.onLine) break;
-    await put({ ...item, status: "syncing" });
+    const item = await claim(candidate.key, userId);
+    if (!item) continue;
     const body = new FormData();
-    for (const [name, value] of item.entries)
-      body.append(name, name === "csrfmiddlewaretoken" ? csrf : value);
-    let response: Response;
+    for (const [name, value] of item.entries) body.append(name, value);
+    body.set("csrfmiddlewaretoken", csrf);
+    let answer;
     try {
-      response = await fetch(item.url, {
+      answer = await requestJSON(item.url, {
         method: "POST",
         body,
         credentials: "same-origin",
@@ -168,12 +269,12 @@ async function send(userId: string): Promise<SyncResult> {
       await put({ ...item, status: "waiting" });
       break;
     }
-    if (!response.headers.get("content-type")?.includes("application/json")) {
+    const { payload, response } = answer;
+    if (!payload || response.status >= 500) {
       // Not an answer about this write (expired session, server fault): keep it.
       await put({ ...item, status: "waiting" });
       break;
     }
-    const payload = await response.json();
     if (payload.oneflow_replay && payload.ok === null) {
       await put({ ...item, status: "waiting" });
       break;
@@ -208,22 +309,13 @@ export async function prune(userId: string) {
       await remove(item.key);
 }
 
-export function registerServiceWorker() {
-  if ("serviceWorker" in navigator && window.isSecureContext)
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-}
-
-export const clearSavedPages = () =>
-  navigator.serviceWorker?.controller?.postMessage("clear-pages");
-
-/** Fetch pages in the background so they open without a connection later. */
-export async function warm(urls: string[]) {
-  if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
-  for (const url of Array.from(new Set(urls)).slice(0, 40)) {
-    if (!navigator.onLine) return;
-    await fetch(url, {
-      credentials: "same-origin",
-      headers: { "X-OneFlow-Page": "1" },
-    }).catch(() => {});
+export async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return false;
+  try {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+    return true;
+  } catch {
+    return false;
   }
 }

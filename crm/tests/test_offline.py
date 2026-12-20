@@ -1,4 +1,6 @@
+import json
 from datetime import date, timedelta
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.test import TestCase
@@ -46,6 +48,31 @@ class OfflineSubmissionTests(TestCase):
         self.assertEqual(again.json()['oneflow_replay'], True)
         self.assertEqual(again.json()['ok'], True)
         self.assertEqual(models.Activity.objects.filter(customer=customer).count(), recorded)
+
+    def test_sync_create_edit_remove_line_and_cancel(self):
+        self.client.force_login(self.endri)
+        customer = make_customer(self.endri)
+        payload = {
+            'customer': customer.pk, 'lines-TOTAL_FORMS': 2, 'lines-INITIAL_FORMS': 0,
+            'lines-0-product': self.product.pk, 'lines-0-quantity': 4,
+            'lines-1-product': make_product('MADU02').pk, 'lines-1-quantity': 2,
+        }
+        key = str(uuid4())
+        self.assertEqual(self.client.post('/orders/new/', payload, **queued(key)).status_code, 302)
+        self.assertTrue(self.client.post('/orders/new/', payload, **queued(key)).json()['ok'])
+        order = models.Order.objects.get()
+        self.assertEqual(order.lines.count(), 2)
+        edit = f'/orders/{order.pk}/edit/'
+        payload.update({
+            'draft_version': self.client.get(edit, **PAGE).json()['data']['draft_version'],
+            'lines-INITIAL_FORMS': 2, 'lines-0-quantity': 3, 'lines-1-DELETE': 'on',
+        })
+        self.assertEqual(self.client.post(edit, payload, **queued(str(uuid4()))).status_code, 302)
+        self.assertEqual(order.lines.get().quantity, 3)
+        cancel = self.client.post(f'/orders/{order.pk}/cancel/', {'reason': 'Batal'}, **queued(str(uuid4())))
+        self.assertEqual(cancel.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.status, 'CANCELLED')
 
     def test_a_refused_write_is_remembered_with_its_reason(self):
         customer = make_customer(self.endri)
@@ -127,3 +154,24 @@ class OfflineSubmissionTests(TestCase):
         self.assertEqual(worker.status_code, 200)
         self.assertIn('const PRECACHE', worker.content.decode())
         self.assertEqual(self.client.get('/manifest.webmanifest').json()['display'], 'standalone')
+
+    def test_only_authenticated_home_html_is_a_bootstrap_candidate(self):
+        self.assertNotIn('X-OneFlow-Owner', self.client.get('/'))
+        self.client.force_login(self.endri)
+        self.assertEqual(self.client.get('/')['X-OneFlow-Owner'], f'{self.endri.pk}:SALES')
+        self.assertNotIn('X-OneFlow-Owner', self.client.get('/', **PAGE))
+
+    def test_worker_includes_nested_lazy_modules_without_preloading_them_on_login(self):
+        from crm.frontend import assets
+        manifest = {
+            'frontend/main.tsx': {'file': 'main.js', 'dynamicImports': ['form']},
+            'form': {'file': 'form.js', 'imports': ['ui'], 'dynamicImports': ['fields']},
+            'fields': {'file': 'fields.js', 'imports': ['ui'], 'css': ['fields.css']},
+            'ui': {'file': 'ui.js'},
+        }
+        with patch('pathlib.Path.exists', return_value=True), patch('pathlib.Path.read_text', return_value=json.dumps(manifest)):
+            self.assertEqual(assets()['preload'], [])
+            worker = self.client.get('/sw.js').content.decode()
+        files = json.loads(worker.splitlines()[0].removeprefix('const PRECACHE = ').rstrip(';'))
+        self.assertCountEqual([path.rsplit('/', 1)[1] for path in files],
+                              ['main.js', 'ui.js', 'form.js', 'fields.js', 'fields.css', 'bootstrap.js'])
