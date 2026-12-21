@@ -131,7 +131,7 @@ def shelf_life_days(product):
     return default_shelf_life_days()
 
 
-def meets_shelf_life(product, batch, receipt_date, accept_near_expiry=False):
+def meets_shelf_life(product, batch, receipt_date, accept_near_expiry=False, *, default_days=None):
     """Whether ``batch`` may be handed over on ``receipt_date``.
 
     A product's own rule needs a dated lot. The company default only judges
@@ -144,7 +144,8 @@ def meets_shelf_life(product, batch, receipt_date, accept_near_expiry=False):
         return True
     if product.min_shelf_life_days is not None:
         return batch.expiry_date is not None and (batch.expiry_date - baseline).days >= product.min_shelf_life_days
-    return batch.expiry_date is None or (batch.expiry_date - baseline).days >= default_shelf_life_days()
+    return batch.expiry_date is None or (batch.expiry_date - baseline).days >= (
+        default_shelf_life_days() if default_days is None else default_days)
 
 
 def eligible_batches(product, receipt_date, accept_near_expiry=False):

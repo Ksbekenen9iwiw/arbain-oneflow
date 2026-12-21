@@ -8,7 +8,10 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
-from crm.access import customers_for, require_role, sample_requests_for
+from crm.access import customers_for, require_role, role_of, sample_requests_for
+from crm.services.agenda import LABELS, scheduling_options, task_for, with_context
+from crm.services.agenda_results import AgendaResult, finish
+from crm.errors import BusinessError
 from crm.forms import ActivityCompletionForm, ActivityForm, CustomerForm, SourceCustomerEditForm
 from crm.models import Activity, Customer
 from crm.navigation import return_url
@@ -74,9 +77,18 @@ def customer_detail(request, customer_id):
 @require_http_methods(['GET', 'POST'])
 def activity_create(request, customer_id):
     customer = get_object_or_404(customers_for(request.user), pk=customer_id)
-    from django.db.models.functions import Coalesce
-    latest = customer.activities.order_by(Coalesce('completed_at', 'created_at').desc(), '-pk').first()
-    form = ActivityForm(request.POST or None, actor=request.user, initial={'stage': latest.stage if latest else 'NEW', 'status': 'DONE' if request.GET.get('intent') == 'done' else 'PLANNED', 'kind': 'INTERACTION' if request.GET.get('intent') == 'done' else ('FOLLOWUP' if request.GET.get('intent') == 'followup' else 'VISIT')})
+    purposes = scheduling_options(customer)
+    intent = request.GET.get('intent')
+    form = ActivityForm(request.POST or None, actor=request.user, purposes=purposes, initial={
+        'purpose': 'CONTACT' if intent in ('done', 'followup') else purposes[0],
+        'status': 'DONE' if intent == 'done' else 'PLANNED',
+        'kind': 'INTERACTION' if intent == 'done' else ('FOLLOWUP' if intent == 'followup' else 'VISIT'),
+    })
+    shelf_label = 'Cek rak' if customer.consignment_stocks.filter(product__is_active=True).exists() else 'Titip pertama'
+    if intent == 'expiry':
+        form.initial['note'] = 'Cek tanggal kedaluwarsa dan tarik barang yang perlu dikembalikan.'
+    form.fields['purpose'].choices = [(key, shelf_label if key == 'SHELF' else label)
+                                      for key, label in form.fields['purpose'].choices]
     if request.method == 'GET' and request.GET.get('intent') == 'followup' and request.GET.get('source_product'):
         # Resolve the context from authorized Django records, never from query-string copy.
         patterns = customer_history(request.user, customer.pk)['reorder_patterns']
@@ -97,37 +109,108 @@ def activity_create(request, customer_id):
         with transaction.atomic():
             activity.save()
             if activity.status == 'DONE' and activity.followup_date:
-                Activity.objects.create(customer=customer, sales=customer.owner, kind='FOLLOWUP', stage=activity.stage, followup_date=activity.followup_date, note=activity.result, followup_of=activity)
-        messages.success(request, 'Jadwal aktivitas tersimpan.' if activity.status == 'PLANNED' else ('Hasil interaksi tersimpan dan tindak lanjut baru dijadwalkan.' if activity.followup_date else 'Hasil interaksi tersimpan.'))
+                Activity.objects.create(customer=customer, sales=customer.owner, kind='FOLLOWUP', purpose=activity.purpose, stage=activity.stage, followup_date=activity.followup_date, note=activity.result, followup_of=activity)
+        messages.success(request, 'Jadwal tersimpan.' if activity.status == 'PLANNED' else 'Catatan komunikasi tersimpan.')
         return redirect(customer_detail_url(request, customer.id))
-    return page(request, 'crm/form.html', {'form': form, 'heading': 'Catat aktivitas', 'customer': customer, 'submit_label': 'Simpan aktivitas', 'form_kind': 'activity', 'back_url': customer_detail_url(request, customer.id)}, status=400 if request.method == 'POST' else 200)
+    return page(request, 'crm/form.html', {'form': form, 'heading': 'Catatan komunikasi' if intent == 'done' else 'Jadwalkan agenda', 'customer': customer, 'submit_label': 'Simpan', 'form_kind': 'activity', 'back_url': customer_detail_url(request, customer.id)}, status=400 if request.method == 'POST' else 200)
 
 
 @login_required
 @require_http_methods(['GET', 'POST'])
 def activity_complete(request, activity_id):
-    activity = get_object_or_404(Activity.objects.filter(customer__in=customers_for(request.user)), pk=activity_id)
+    activities = with_context(Activity.objects.filter(customer__in=customers_for(request.user)))
+    if role_of(request.user) == 'SALES':
+        activities = activities.filter(sales=request.user)
+    activity = get_object_or_404(activities.select_related('customer', 'sales'), pk=activity_id)
+    task = task_for(activity)
+    activity.action_label = LABELS[task]
     back_url = return_url(request, f'/customers/{activity.customer_id}/')
-    if request.method == 'GET' and activity.status == 'PLANNED':
-        related = activity.sample_followups.filter(request__in=sample_requests_for(request.user)).first()
-        if related:
-            return redirect(f'/samples/{related.request_id}/?' + urlencode({'tab': 'evaluation', 'return_to': back_url}))
-    form = ActivityCompletionForm(request.POST or None, initial={'stage': activity.stage})
-    if request.method == 'POST' and form.is_valid():
+    if task == 'SAMPLE' and activity.status == 'PLANNED':
+        related = get_object_or_404(activity.sample_followups.filter(request__in=sample_requests_for(request.user)))
+        return redirect(f'/samples/{related.request_id}/?' + urlencode({'tab': 'evaluation', 'return_to': back_url}))
+    if task in ('SHELF', 'FIRST', 'PAYMENT') and activity.status == 'PLANNED':
+        return operational_result(request, activity, task, back_url)
+    form = ActivityCompletionForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and (activity.status == 'DONE' or form.is_valid()):
         with transaction.atomic():
-            activity.refresh_from_db()
+            activity = get_object_or_404(activities.select_for_update(), pk=activity_id)
             already_done = activity.status == Activity.Status.DONE
             if activity.status == Activity.Status.PLANNED:
+                if task != task_for(activity):
+                    messages.warning(request, 'Agenda berubah. Periksa kembali tugas ini.')
+                    return redirect(back_url)
                 activity.status = Activity.Status.DONE
                 activity.result = form.cleaned_data['result']
-                activity.stage = form.cleaned_data['stage']
+                activity.purpose = task
                 activity.completed_at = timezone.now()
-                activity.save(update_fields=['status', 'result', 'stage', 'completed_at'])
+                activity.save(update_fields=['status', 'purpose', 'result', 'completed_at'])
                 if form.cleaned_data['followup_date']:
-                    Activity.objects.create(customer=activity.customer, sales=activity.sales, kind='FOLLOWUP', stage=activity.stage, followup_date=form.cleaned_data['followup_date'], note=activity.result, followup_of=activity)
-        messages.success(request, 'Aktivitas sudah selesai. Hasil sebelumnya tetap tersimpan; tidak ada tindak lanjut tambahan.' if already_done else ('Aktivitas selesai dan tindak lanjut baru dijadwalkan.' if form.cleaned_data['followup_date'] else 'Aktivitas ditandai selesai. Hasil interaksi tersimpan.'))
+                    Activity.objects.create(customer=activity.customer, sales=activity.sales, kind='FOLLOWUP', purpose=task, stage=activity.stage, followup_date=form.cleaned_data['followup_date'], note=activity.result, followup_of=activity)
+        messages.success(request, 'Agenda sudah selesai.' if already_done else ('Komunikasi tersimpan dan tindak lanjut dijadwalkan.' if form.cleaned_data['followup_date'] else 'Komunikasi tersimpan.'))
         return redirect(back_url)
     # Keep linked history scoped to this customer, including malformed legacy links.
     previous = Activity.objects.filter(pk=activity.followup_of_id, customer_id=activity.customer_id).first()
     followups = Activity.objects.filter(followup_of=activity, customer_id=activity.customer_id).select_related('sales', 'customer').order_by('created_at', 'pk')
-    return page(request, 'crm/form.html', {'form': form, 'heading': 'Detail aktivitas', 'activity': activity, 'customer': activity.customer, 'previous_activity': previous, 'followups': followups, 'submit_label': 'Simpan hasil aktivitas', 'back_url': back_url}, status=400 if request.method == 'POST' else 200)
+    return page(request, 'crm/form.html', {'form': form, 'task': task, 'heading': 'Detail agenda', 'activity': activity, 'customer': activity.customer, 'previous_activity': previous, 'followups': followups, 'submit_label': 'Simpan komunikasi', 'back_url': back_url}, status=400 if request.method == 'POST' else 200)
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def customer_visit(request, customer_id):
+    customer = get_object_or_404(customers_for(request.user), pk=customer_id, is_active=True, source_pending=False)
+    payment = request.GET.get('task') == 'payment'
+    has_shelf = customer.consignment_stocks.filter(product__is_active=True).exists()
+    task = 'PAYMENT' if payment else ('SHELF' if has_shelf else 'FIRST')
+    back_url = return_url(request, f'/customers/{customer.pk}/')
+    planned = with_context(customer.activities.filter(status='PLANNED', sales=customer.owner)).order_by('pk')
+    for existing in planned:
+        due = existing.scheduled_date or existing.followup_date
+        if task_for(existing) == task and (not due or due <= timezone.localdate()):
+            if request.method == 'POST':
+                messages.warning(request, 'Ada agenda baru. Periksa kembali sebelum menyimpan.')
+            return redirect(f'/activities/{existing.pk}/complete/?' + urlencode({'return_to': back_url}))
+    activity = Activity(customer=customer, sales=customer.owner, kind='FOLLOWUP' if payment else 'VISIT',
+                        purpose='PAYMENT' if payment else 'SHELF')
+    activity.action_label = LABELS[task]
+    return operational_result(request, activity, task, back_url)
+
+
+def operational_result(request, activity, task, back_url):
+    if request.method == 'POST':
+        with transaction.atomic():
+            if activity.pk:
+                locked = with_context(Activity.objects.filter(customer__in=customers_for(request.user)))
+                activity = get_object_or_404(locked.select_related('customer').select_for_update(), pk=activity.pk)
+                if activity.status == 'DONE':
+                    messages.info(request, 'Agenda sudah selesai. Tidak ada pencatatan kedua.')
+                    return redirect(back_url)
+                if task_for(activity) != task:
+                    messages.warning(request, 'Agenda berubah. Periksa kembali tugas ini.')
+                    return redirect(back_url)
+            else:
+                activity.customer = get_object_or_404(customers_for(request.user).select_for_update(),
+                    pk=activity.customer_id, owner=activity.sales, is_active=True, source_pending=False)
+            activity.action_label = LABELS[task]
+            form = AgendaResult(request.POST, task, activity, lock=True)
+            if form.is_valid():
+                unscheduled = activity.pk is None
+                try:
+                    with transaction.atomic():
+                        if unscheduled:
+                            activity.save()
+                        finish(request.user, activity, form)
+                except BusinessError as exc:
+                    if unscheduled:
+                        activity.pk = None
+                        activity.created_at = None
+                    form.add_error(None, exc.message)
+                else:
+                    sent = activity.replenishments.exists()
+                    messages.success(request, f'{activity.customer.name} · Agenda selesai.' + (' Permintaan masuk ke Gudang.' if sent else ''))
+                    return redirect(back_url)
+    else:
+        form = AgendaResult(None, task, activity)
+    return page(request, 'crm/form.html', {
+        'form': form, 'task': task, 'rows': form.rows, 'discount': form.discount,
+        'heading': LABELS[task], 'activity': activity, 'customer': activity.customer, 'back_url': back_url,
+    }, status=400 if request.method == 'POST' else 200)

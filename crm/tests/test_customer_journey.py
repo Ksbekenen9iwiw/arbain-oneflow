@@ -51,7 +51,7 @@ class CustomerJourneyTests(TestCase):
         self.assertEqual(data['open_activities'][0]['followup_of_id'],str(done.pk))
 
     def test_completing_old_activity_becomes_latest_and_retry_cannot_duplicate_followup(self):
-        old = Activity.objects.create(customer=self.customer,sales=self.sales,kind='VISIT',scheduled_date=timezone.localdate())
+        old = Activity.objects.create(customer=self.customer,sales=self.sales,kind='FOLLOWUP',followup_date=timezone.localdate(),stage='INTERESTED')
         Activity.objects.filter(pk=old.pk).update(created_at=timezone.now()-timedelta(days=10))
         Activity.objects.create(customer=self.customer,sales=self.sales,status='DONE',result='Catatan sebelumnya',completed_at=timezone.now()-timedelta(days=1))
         payload={'result':'Hasil terbaru','stage':'WON','followup_date':timezone.localdate()+timedelta(days=3)}
@@ -59,7 +59,8 @@ class CustomerJourneyTests(TestCase):
         self.assertEqual(response.status_code,302)
         old.refresh_from_db(); first=old.completed_at
         self.assertEqual(self.detail()['latest_interaction']['id'],str(old.pk))
-        self.assertEqual(self.detail()['latest_stage'],'Sepakat')
+        self.assertNotIn('latest_stage', self.detail())
+        self.assertEqual(old.stage, 'INTERESTED')
         self.client.post(f'/activities/{old.pk}/complete/',payload)
         old.refresh_from_db(); self.assertEqual(old.completed_at,first)
         self.assertEqual(Activity.objects.filter(followup_of=old).count(),1)
@@ -128,7 +129,7 @@ class CustomerJourneyTests(TestCase):
         self.assertEqual(self.client.get(path).status_code, 403)
 
     def test_quick_completion_returns_to_filtered_customer_list(self):
-        activity = Activity.objects.create(customer=self.customer, sales=self.sales, status='PLANNED', kind='VISIT')
+        activity = Activity.objects.create(customer=self.customer, sales=self.sales, status='PLANNED', kind='FOLLOWUP')
         back = '/customers/?view=overdue&q=CUS&sort=-next_due'
         path = f'/activities/{activity.pk}/complete/?' + urlencode({'return_to': back})
         self.assertEqual(self.client.get(path, **self.headers).json()['data']['back_url'], back)

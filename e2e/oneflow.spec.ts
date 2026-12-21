@@ -169,7 +169,7 @@ test.describe("OneFlow E2E", () => {
 
     // Step 3: Review and save draft
     await expect(page.getByRole("heading", { name: "Tinjau pesanan" })).toBeVisible();
-    await expect(page.getByText("Apotek Sehat")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tinjau pesanan" }).getByText("Apotek Sehat")).toBeVisible();
     await page.getByRole("button", { name: "Simpan draf" }).click();
     await page.waitForURL(/\/orders\/\d+\//);
     const orderUrl = new URL(page.url()).pathname;

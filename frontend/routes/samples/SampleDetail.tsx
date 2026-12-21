@@ -536,7 +536,7 @@ export default function SampleDetail() {
                           </Text>
                           <Text type="supporting">
                             Belum ditautkan ke sampel ini. Periksa pesanan yang
-                            sesuai sebelum mencatat hasil membeli.
+                            sesuai sebelum memilih Membeli.
                           </Text>
                           <List hasDividers density="balanced">
                             {d.evaluation.orders.map((order: Row) => (
@@ -900,7 +900,7 @@ export default function SampleDetail() {
               : dialog === "schedule"
                 ? "Jadwalkan tindak lanjut"
                 : dialog === "outcome"
-                  ? "Catat hasil evaluasi"
+                  ? "Evaluasi sampel"
                   : dialog === "ship"
                     ? "Konfirmasi pengiriman"
                     : dialog === "receive"
@@ -949,7 +949,7 @@ export default function SampleDetail() {
             <SampleEvaluationForm
               spec={d.outcome_form}
               action={actionUrl("outcome")}
-              label="Simpan hasil"
+              label="Simpan evaluasi"
             />
           ) : (
             <ServerForm action={actionUrl(dialog)}>

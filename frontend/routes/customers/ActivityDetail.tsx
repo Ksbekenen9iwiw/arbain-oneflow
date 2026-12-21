@@ -35,6 +35,7 @@ import {
 import { useApp } from "../../router";
 import { withReturn, backLabel } from "../../navigation";
 import type { Row } from "../../types";
+import AgendaResult from "./AgendaResult";
 
 export default function ActivityDetail() {
   const { page, busy } = useApp();
@@ -49,6 +50,7 @@ export default function ActivityDetail() {
       ? d.back_url
       : withReturn(`${customerPath}?tab=history`, d.back_url);
   const done = activity.status === "DONE";
+  const counting = !done && ["FIRST", "SHELF"].includes(d.task) && !!d.rows;
   const due = [activity.scheduled_date, activity.followup_date]
     .filter(Boolean)
     .sort()[0];
@@ -66,18 +68,18 @@ export default function ActivityDetail() {
       <VStack gap={4}>
         <Heading level={2}>Detail aktivitas</Heading>
         <MetadataList label={{ position: "top" }}>
+          {counting && activity.id && <MetadataListItem label={`Agenda #${activity.id}`}>
+            {due ? `Dijadwalkan ${dateLabel(due)}` : "Belum dijadwalkan"}
+          </MetadataListItem>}
           <MetadataListItem label="Penanggung jawab">
             <HStack gap={2} vAlign="center">
               <Avatar name={activity.sales.name} size="sm" />
               <Text>{activity.sales.name}</Text>
             </HStack>
           </MetadataListItem>
-          <MetadataListItem label="Tahap prospek tercatat">
-            {activity.stage}
-          </MetadataListItem>
-          <MetadataListItem label="Dibuat">
+          {activity.created_at && <MetadataListItem label="Dibuat">
             {dateLabel(activity.created_at, true)}
-          </MetadataListItem>
+          </MetadataListItem>}
           {activity.completed_at && (
             <MetadataListItem label="Diselesaikan">
               {dateLabel(activity.completed_at, true)}
@@ -111,11 +113,11 @@ export default function ActivityDetail() {
     <>
       <Layout
         height="fill"
-        contentWidth={1260}
+        contentWidth={counting ? 800 : 1260}
         defaultHasDividers
         header={
           <LayoutHeader padding={contentPadding}>
-            <VStack gap={3}>
+            <VStack gap={counting ? 1 : 3}>
               <HStack gap={4} vAlign="center" justify="between" wrap="wrap">
                 <Link href={d.back_url} color="secondary">
                   ← {backLabel(d.back_url)}
@@ -140,14 +142,14 @@ export default function ActivityDetail() {
               <VStack gap={2}>
                 <HStack gap={3} vAlign="center" wrap="wrap">
                   <Heading level={1}>
-                    {activity.kind_label} · {d.customer.name}
+                    {done ? activity.kind_label : activity.action_label || d.heading} · {d.customer.name}
                   </Heading>
-                  <Status value={urgency} />
+                  {activity.id && <Status value={urgency} />}
                 </HStack>
-                <Text type="supporting">
+                {!counting && activity.id && <Text type="supporting">
                   Aktivitas #{activity.id} ·{" "}
                   {due ? `Dijadwalkan ${dateLabel(due)}` : "Belum dijadwalkan"}
-                </Text>
+                </Text>}
               </VStack>
             </VStack>
           </LayoutHeader>
@@ -166,15 +168,15 @@ export default function ActivityDetail() {
           ) : undefined
         }
         content={
+          counting ? <AgendaResult key={page.url} /> :
           <LayoutContent padding={contentPadding} data-oneflow-scroll>
           <VStack gap={6}>
-            <VStack className="oneflow-panel" gap={3}>
-              <Heading level={2}>Catatan aktivitas</Heading>
+            {activity.note && <VStack className="oneflow-panel" gap={3}>
+              <Heading level={2}>Catatan agenda</Heading>
               <Text style={{ whiteSpace: "pre-wrap" }}>
-                {activity.note ||
-                  "Tidak ada catatan tambahan untuk aktivitas ini."}
+                {activity.note}
               </Text>
-            </VStack>
+            </VStack>}
             {d.previous_activity && (
               <>
                 <Divider />
@@ -191,7 +193,7 @@ export default function ActivityDetail() {
                   <Text style={{ whiteSpace: "pre-wrap" }}>
                     {d.previous_activity.result ||
                       d.previous_activity.note ||
-                      "Tidak ada catatan hasil."}
+                      "Tidak ada catatan."}
                   </Text>
                   <HStack>
                     <Button
@@ -206,18 +208,16 @@ export default function ActivityDetail() {
             <Divider />
             <VStack className="oneflow-panel" gap={4}>
               <Heading level={2}>
-                {done ? "Hasil interaksi" : "Catat hasil"}
+                {done ? "Riwayat agenda" : d.task === "PAYMENT" ? "Tagihan terbuka" : activity.action_label}
               </Heading>
               {done ? (
                 <Text style={{ whiteSpace: "pre-wrap" }}>
-                  {activity.result || "Hasil interaksi belum dicatat."}
+                  {activity.result || "Belum ada catatan."}
                 </Text>
+              ) : d.rows ? (
+                <AgendaResult key={activity.id} />
               ) : (
                 <>
-                  <Text color="secondary">
-                    Simpan hasil untuk menyelesaikan aktivitas. Jadwalkan tindak
-                    lanjut bila masih ada pekerjaan berikutnya.
-                  </Text>
                   <SimpleForm
                     spec={d.form}
                     id="activity-result-form"
@@ -259,7 +259,7 @@ export default function ActivityDetail() {
         </LayoutContent>
       }
       footer={
-        !done ? (
+        !done && !counting ? (
           <LayoutFooter padding={4}>
             <HStack gap={3} justify="end" wrap="wrap">
               <Button
@@ -269,7 +269,7 @@ export default function ActivityDetail() {
                 isDisabled={busy}
               />
               <Button
-                label="Simpan & selesaikan"
+                label={d.task === "PAYMENT" ? "Simpan penagihan" : "Simpan komunikasi"}
                 form="activity-result-form"
                 type="submit"
                 variant="primary"

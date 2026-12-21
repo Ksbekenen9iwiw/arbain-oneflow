@@ -63,7 +63,7 @@ class CustomerTests(TestCase):
         self.assertFalse(models.Customer.objects.filter(code='FORGED').exists())
 
     def test_complete_activity_records_result_and_future_followup(self):
-        activity = models.Activity.objects.create(customer=self.customer, sales=self.sales, kind='VISIT', scheduled_date=timezone.localdate(), status='PLANNED')
+        activity = models.Activity.objects.create(customer=self.customer, sales=self.sales, kind='FOLLOWUP', followup_date=timezone.localdate(), status='PLANNED')
         response = self.client.post(f'/activities/{activity.id}/complete/', {'result': 'Tertarik membeli', 'stage': 'INTERESTED', 'followup_date': timezone.localdate().isoformat()})
         self.assertEqual(response.status_code, 302)
         activity.refresh_from_db()
@@ -128,7 +128,7 @@ class CustomerWorkspaceTests(TestCase):
         self.assertEqual(self.data()['sales_options'], [])
         self.assertEqual([c['id'] for c in self.data()['customers']], [str(self.a.pk)])
 
-    def test_activity_priority_counts_latest_stage_and_undated_sorting(self):
+    def test_activity_priority_counts_last_visit_and_undated_sorting(self):
         from datetime import timedelta
         today = timezone.localdate()
         old = models.Activity.objects.create(customer=self.a, sales=self.sales, kind='VISIT', scheduled_date=today - timedelta(days=2))
@@ -140,7 +140,8 @@ class CustomerWorkspaceTests(TestCase):
         self.assertEqual(result['view_counts'], {'all': '3', 'overdue': '1', 'today': '1'})
         summary = result['customers'][0]['summary']
         self.assertEqual(summary['next_activity']['id'], str(old.pk))
-        self.assertEqual(summary['latest_stage'], models.Activity.Stage.WON.label)
+        self.assertNotIn('latest_stage', summary)
+        self.assertIsNone(summary['last_visit'])
         self.assertEqual(summary['open_count'], '2')
         self.assertEqual([c['id'] for c in self.data({'view': 'today'})['customers']], [str(self.a.pk)])
         self.assertEqual([c['id'] for c in self.data({'sort': '-next_due'})['customers']], [str(self.b.pk), str(self.a.pk), str(self.c.pk)])

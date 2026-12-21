@@ -8,6 +8,7 @@ from crm.views.consignment import (
 from crm.views.customers import (
     activity_complete,
     activity_create,
+    customer_visit,
     customer_create,
     customer_detail,
     customer_detail_url,
@@ -88,6 +89,7 @@ __all__ = [
     'action_decision',
     'activity_complete',
     'activity_create',
+    'customer_visit',
     'batch_status',
     'carry_directive_save',
     'consignment_visit_record',

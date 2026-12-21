@@ -148,5 +148,5 @@ class RoleJourneyTests(TestCase):
         self.client.force_login(self.sales)
         actions = self.detail()['next_actions']
         self.assertEqual(len(actions), 1)
-        self.assertIn('intent=done', actions[0]['href'])
-        self.assertEqual(actions[0]['label'], 'Catat interaksi')
+        self.assertEqual(actions[0]['href'], f'/customers/{self.customer.pk}/?tab=history')
+        self.assertEqual(actions[0]['label'], 'Buka riwayat')

@@ -10,7 +10,8 @@ from django.utils import timezone
 from django.db.models import Sum
 
 from crm.access import customers_for, role_of
-from crm.models import Activity, ConsignmentStock
+from crm.models import Activity, ConsignmentStock, Product, StockBatch
+from crm.services.batches import default_shelf_life_days, meets_shelf_life
 
 CYCLE_DAYS = 30
 # A product or outlet counts as needing attention when less than this share of what was placed has sold.
@@ -23,11 +24,33 @@ def _area(customer):
     return (customer.address or '').strip().title()
 
 
-def _rows(customers):
-    return list(
+def _rows(customers, delivery_day=None):
+    rows = list(
         ConsignmentStock.objects.filter(customer__in=customers)
         .values('customer_id', 'product_id', 'product__name', 'quantity_on_display', 'total_sold', 'last_checked_date')
     )
+    if delivery_day and rows:
+        available = _eligible_units({r['product_id'] for r in rows}, delivery_day)
+        for row in rows:
+            row['eligible'] = available[row['product_id']]
+    return rows
+
+
+def _eligible_units(product_ids, day):
+    """Mirror shipment eligibility without creating legacy lots on a read."""
+    products = Product.objects.filter(pk__in=product_ids, is_active=True).exclude(carry_directive__directive='STOP')
+    totals = defaultdict(int)
+    default = default_shelf_life_days()
+    for product in products.select_related('balance').prefetch_related('batches'):
+        batches = list(product.batches.all())
+        free = product.balance.available
+        eligible = sum(batch.available for batch in batches
+                       if batch.status == StockBatch.Status.ACTIVE and batch.available > 0
+                       and meets_shelf_life(product, batch, day, default_days=default))
+        if not batches and product.min_shelf_life_days is None:
+            eligible = free
+        totals[product.pk] = min(eligible, free)
+    return totals
 
 
 def _open_activities(customers, sales_id=None):
@@ -53,7 +76,7 @@ def visit_plan(actor, as_of=None, selected_sales=None, limit=8):
     if sales_id:
         customers = customers.filter(owner_id=sales_id)
     by_outlet = defaultdict(list)
-    for row in _rows(customers):
+    for row in _rows(customers, as_of):
         by_outlet[row['customer_id']].append(row)
     due = _open_activities(customers, sales_id)
     candidates = []
@@ -107,6 +130,7 @@ def _bring(rows):
     items = []
     for row in rows:
         quantity = row['total_sold'] - row['quantity_on_display']
+        quantity = min(quantity, row['eligible'])
         if row['total_sold'] > 0 and quantity > 0:
             items.append({'product_id': str(row['product_id']), 'name': row['product__name'], 'quantity': quantity,
                           'sold': row['total_sold'], 'on_display': row['quantity_on_display']})
@@ -159,7 +183,7 @@ def outlet_advice(actor, customer_id):
     customer = customers_for(actor).filter(pk=customer_id).first()
     if not customer:
         return None
-    rows = _rows([customer])
+    rows = _rows([customer], timezone.localdate())
     if not rows:
         return {'bring': [], 'try': [], 'pull': []}
     sold, carried, names = _sold_matrix()

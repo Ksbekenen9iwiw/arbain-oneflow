@@ -53,10 +53,12 @@ export function FieldControl({
   };
   if (field.hidden)
     return <input type="hidden" name={field.name} value={String(value)} />;
-  if (["quantity", "counted_quantity", "min_stock"].includes(field.key))
+  if (["quantity", "counted_quantity", "min_stock", "requested_quantity"].includes(field.key) ||
+      /^(left|sold|need|back)_\d+$/.test(field.key))
     return (
       <QuantityInput
         {...base}
+        placeholder={field.required || field.value !== "" ? "0" : "—"}
         value={String(value)}
         onChange={onChange}
         min={field.min ?? (field.key === "quantity" ? "1" : "0")}
@@ -164,7 +166,7 @@ export function FieldControl({
           format="system_date"
           placeholder="Pilih tanggal"
         />
-        {field.key === "followup_date" && (
+        {["followup_date", "delivery_date", "collection_date"].includes(field.key) && (
           <HStack gap={2} wrap="wrap">
             {[
               { label: "Besok", days: 1 },

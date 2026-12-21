@@ -47,8 +47,9 @@ class AssistantTests(TestCase):
         self.assertEqual(run_tool(self.sales, 'saran_outlet', {'nama_outlet': 'Pelanggan B'})[0]['ditemukan'], False)
         plan, _, cards = run_tool(self.sales, 'rencana_kunjungan', {})
         self.assertEqual([item['outlet'] for item in plan['outlet']], ['Pelanggan A'])
-        self.assertEqual(plan['outlet'][0]['bawa'], ['Produk P1 (4 unit)'])
-        self.assertEqual(cards[0]['stops'][0]['rows'], [{'label': 'Produk P1', 'value': '4 unit'}])
+        # Four sold, but only three are available for preparation.
+        self.assertEqual(plan['outlet'][0]['bawa'], ['Produk P1 (3 unit)'])
+        self.assertEqual(cards[0]['stops'][0]['rows'], [{'label': 'Produk P1', 'value': '3 unit'}])
         self.assertEqual(run_tool(self.sales, 'saran_outlet', {'nama_outlet': 'Pelanggan A'})[2][0]['groups'][0]['label'], 'Bawa')
 
     def test_manager_can_scope_to_one_sales(self):

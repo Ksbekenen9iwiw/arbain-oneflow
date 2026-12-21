@@ -134,9 +134,9 @@ class ReactPageTests(TestCase):
         customer=Customer.objects.get(code='REACT-CUSTOMER')
         self.assertEqual(response.json()['screen'],'customer_detail')
         tomorrow=timezone.localdate()+timedelta(days=1)
-        response=self.post(f'/customers/{customer.pk}/activities/new/',{'kind':'VISIT','stage':'INTERESTED','scheduled_date':tomorrow.isoformat(),'status':'PLANNED','note':'Kunjungan QA'})
+        response=self.post(f'/customers/{customer.pk}/activities/new/',{'kind':'FOLLOWUP','purpose':'CONTACT','followup_date':tomorrow.isoformat(),'status':'PLANNED','note':'Telepon QA'})
         activity=customer.activities.get()
-        self.assertEqual(response.json()['data']['activities'][0]['scheduled_date'],tomorrow.isoformat())
+        self.assertEqual(response.json()['data']['activities'][0]['followup_date'],tomorrow.isoformat())
         response=self.post(f'/activities/{activity.pk}/complete/',{'result':'Pelanggan tertarik','stage':'WON','followup_date':tomorrow.isoformat()})
         self.assertEqual(response.status_code,200)
         self.assertEqual(customer.activities.filter(status='DONE').count(),1)
@@ -209,7 +209,7 @@ class ReactPageTests(TestCase):
         self.assertEqual(response.redirect_chain,[('/orders/',301)])
 
     def test_activity_completion_context_survives_validation_and_is_scoped(self):
-        activity = Activity.objects.create(customer=self.customer, sales=self.sales, kind='VISIT',
+        activity = Activity.objects.create(customer=self.customer, sales=self.sales, kind='INTERACTION',
             scheduled_date=timezone.localdate(), note='Bawa katalog baru')
         url = f'/activities/{activity.pk}/complete/'
         data = self.page(url).json()['data']
