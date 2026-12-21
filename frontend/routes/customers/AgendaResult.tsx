@@ -175,8 +175,18 @@ export default function AgendaResult() {
   }
   const first = task === "FIRST";
   const lines = rows.map(row => shelfLine(row, values, Number(discount)));
-  const checked = lines.filter(line => line.checked);
+  const shelf = lines.filter(line => line.previous > 0);
+  const empty = first ? [] : lines.filter(line => line.previous === 0);
+  const checked = shelf.filter(line => line.checked);
+  const unchecked = shelf.filter(line => !line.checked);
   const requests = lines.filter(line => line.need > 0);
+  const extraRequests = empty.filter(line => line.need > 0).length;
+  const product = (line: ReturnType<typeof shelfLine>) => (
+    <VStack key={line.row.id} gap={4}>
+      <Divider />
+      <ShelfProduct line={line} values={values} onChange={onChange} field={field} />
+    </VStack>
+  );
   const returning = checked.some(line => line.back > 0);
   const total = checked.reduce((sum, line) => sum + line.bill, 0);
   const ready = Boolean(checked.length || requests.length) && !lines.some(line => line.error);
@@ -201,20 +211,26 @@ export default function AgendaResult() {
                 {first ? <VStack gap={1}>
                   <Heading level={2}>Pilih produk titipan</Heading>
                   <Text type="supporting">Minta barang ke Gudang. Stok rak baru bertambah saat apotek menerima barang.</Text>
-                </VStack> : <VStack gap={1}>
+                </VStack> : shelf.length ? <VStack gap={1}>
                   <HStack gap={2} justify="between" wrap="wrap" vAlign="center">
                     <Heading level={2}>Stok titipan</Heading>
-                    <Text type="supporting" aria-live="polite">{checked.length} dari {lines.filter(l => l.previous > 0).length} dicek</Text>
+                    <Text type="supporting" aria-live="polite">{checked.length} dari {shelf.length} dicek</Text>
                   </HStack>
                   <Text type="supporting">Isi sisa sebelum retur atau jumlah terjual. Kosongkan jika belum dicek.</Text>
-                </VStack>}
-                {lines.map(line => (
-                  <VStack key={line.row.id} gap={4}>
-                    <Divider />
-                    <ShelfProduct line={line} values={values} onChange={onChange} field={field} />
-                  </VStack>
-                ))}
-                {!lines.length && <Text>Belum ada produk titipan di apotek ini.</Text>}
+                </VStack> : <Text>Tidak ada stok titipan yang perlu dicek.</Text>}
+                {(first ? lines : shelf).map(product)}
+                {empty.length > 0 && (
+                  <Collapsible
+                    trigger={extraRequests ? `Tambah titipan · ${extraRequests} produk diminta` : "Tambah titipan"}
+                    defaultIsOpen={empty.some(line => line.need > 0 || line.error)}
+                  >
+                    <VStack gap={4}>
+                      <Text type="supporting">Produk dengan saldo rak 0. Minta ke Gudang jika diperlukan.</Text>
+                      {empty.map(product)}
+                    </VStack>
+                  </Collapsible>
+                )}
+                {first && !lines.length && <Text>Belum ada produk untuk dititipkan.</Text>}
               </VStack>
             </div>
             <div hidden={!review}>
@@ -236,8 +252,8 @@ export default function AgendaResult() {
                   {field("picked_up")}
                   <Text type="supporting">Gudang akan mengonfirmasi saat barang tiba.</Text>
                 </VStack>}
-                {lines.some(l => l.previous && !l.checked) && <Text type="supporting">
-                  Belum dicek: {lines.filter(l => l.previous && !l.checked).map(l => l.row.name).join(", ")}
+                {unchecked.length > 0 && <Text type="supporting">
+                  Belum dicek: {unchecked.map(l => l.row.name).join(", ")}
                 </Text>}
                 {requests.length > 0 && <Card>
                   <VStack gap={3}>
