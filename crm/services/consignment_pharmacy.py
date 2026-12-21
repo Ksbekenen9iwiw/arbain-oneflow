@@ -1,4 +1,5 @@
 """Pharmacy consignment ('titip jual') stock visits, warehouse adjustments, and overview."""
+from datetime import timedelta
 from uuid import uuid4
 
 from django.db.models import Prefetch, Sum
@@ -10,15 +11,49 @@ from crm.errors import BusinessError
 from crm.models import (
     Activity,
     ConsignmentStock,
+    ConsignmentPayment,
     ConsignmentVisitEntry,
     Customer,
+    InventoryBalance,
+    OutletReturn,
     Product,
     ProductCarryDirective,
     StockBatch,
     StockMovement,
 )
-from crm.services.batches import ensure_legacy_batch, fefo_key, sync_balance
+from crm.services.batches import eligible_batches, ensure_legacy_batch, sync_balance
 from crm.services.inventory import atomic_write, integer_input
+
+
+def pull_deadline(as_of):
+    return as_of + timedelta(days=180)
+
+
+def expiry_tasks(actor, as_of, agenda, selected_sales=None):
+    customers = customers_for(actor).filter(is_active=True, source_pending=False)
+    if selected_sales:
+        customers = customers.filter(owner_id=selected_sales)
+    stocks = ConsignmentStock.objects.filter(
+        customer__in=customers, product__is_active=True, quantity_on_display__gt=0,
+        nearest_expiry_date__lte=pull_deadline(as_of),
+    ).select_related('customer__owner', 'product').order_by('nearest_expiry_date', 'pk')
+    visits = {}
+    for activity in agenda:
+        if activity.task == 'SHELF' and activity.sales_id == activity.customer.owner_id:
+            visits.setdefault(activity.customer_id, activity)
+    tasks = {}
+    for stock in stocks:
+        customer = stock.customer
+        visit = visits.get(customer.pk)
+        task = tasks.setdefault(str(customer.pk), dict(
+            customer_id=str(customer.pk), name=customer.name,
+            sales=customer.owner.get_full_name() or customer.owner.username,
+            visit_id=str(visit.pk) if visit else '', due=visit.due if visit else None, items=[],
+        ))
+        task['items'].append(dict(name=stock.product.name, unit=stock.product.unit,
+                                  quantity=stock.quantity_on_display, expiry=stock.nearest_expiry_date,
+                                  expired=stock.nearest_expiry_date <= as_of))
+    return list(tasks.values())
 
 
 def _deduct_from_batches(actor, batches, product, quantity, reason, source_prefix):
@@ -47,38 +82,28 @@ def _deduct_from_batches(actor, batches, product, quantity, reason, source_prefi
 
 def _deduct_warehouse_stock(actor, product, quantity, reason, source_prefix):
     """Deduct free units from active batches (FEFO) and record StockMovement rows."""
-    ensure_legacy_batch(product)
-    balance = sync_balance(product)
-    if balance.available < quantity:
+    active_batches = eligible_batches(product, timezone.localdate())
+    available = sum(b.available for b in active_batches)
+    if available < quantity:
         raise BusinessError(
             'INSUFFICIENT_STOCK',
-            f'Stok bebas gudang {product.name} tersedia {balance.available} {product.unit}, '
+            f'Stok bebas gudang {product.name} tersedia {available} {product.unit}, '
             f'kurang untuk tambahan titipan {quantity} {product.unit}.',
         )
-    all_batches = sorted(product.batches.all(), key=fefo_key)
-    active_batches = [
-        b for b in all_batches if b.status == StockBatch.Status.ACTIVE and b.available > 0
-    ]
-    remaining_to_take = _deduct_from_batches(
+    _deduct_from_batches(
         actor, active_batches, product, quantity, reason, source_prefix
     )
-    if remaining_to_take > 0:
-        # Fallback to any batch with unreserved stock if active batches didn't cover it
-        _deduct_from_batches(
-            actor, all_batches, product, remaining_to_take, reason, source_prefix
-        )
     sync_balance(product)
 
 
-def _return_warehouse_stock(actor, product, quantity, reason, source_prefix, visit_date):
+def _return_warehouse_stock(actor, product, quantity, reason, source_prefix, visit_date, expiry_date=None):
     """Return pulled consignment stock back into warehouse batch and record StockMovement."""
-    batch = ensure_legacy_batch(product)
-    if batch.received_date is None:
-        batch.received_date = visit_date
-        batch.save(update_fields=['received_date'])
-    batch.on_hand += quantity
-    batch.save(update_fields=['on_hand'])
-    StockMovement.objects.create(
+    ensure_legacy_batch(product)
+    batch = StockBatch.objects.create(
+        product=product, code=f'RET-{uuid4().hex}', status=StockBatch.Status.HELD,
+        received_date=visit_date, on_hand=quantity, expiry_date=expiry_date,
+    )
+    movement = StockMovement.objects.create(
         product=product,
         batch=batch,
         delta=quantity,
@@ -89,6 +114,40 @@ def _return_warehouse_stock(actor, product, quantity, reason, source_prefix, vis
         reason=reason,
     )
     sync_balance(product)
+    return movement
+
+
+def pending_returns(actor, selected_sales=None):
+    rows = OutletReturn.objects.filter(receipt__isnull=True)
+    if role_of(actor) == 'SALES':
+        rows = rows.filter(entry__sales=actor, entry__customer__owner=actor)
+    elif selected_sales:
+        rows = rows.filter(entry__sales_id=selected_sales)
+    rows = rows.select_related('entry__product', 'entry__sales', 'entry__customer')
+    result = []
+    for row in rows.order_by('entry__visit_date', 'pk'):
+        entry = row.entry
+        result.append(dict(id=str(row.pk), outlet=entry.customer.name, product=entry.product.name,
+                           quantity=entry.returned_quantity, unit=entry.product.unit, day=entry.visit_date,
+                           sales=entry.sales.get_full_name() or entry.sales.username,
+                           reason=entry.get_return_reason_display()))
+    return result
+
+
+@atomic_write
+def receive_return(actor, pk):
+    require_role(actor, {'WAREHOUSE'})
+    pickup = get_object_or_404(OutletReturn.objects.select_for_update(), pk=pk)
+    if pickup.receipt_id:
+        raise BusinessError('INVALID_STATE', 'Retur ini sudah diterima Gudang.')
+    entry = pickup.entry
+    product = Product.objects.select_for_update().get(pk=entry.product_id)
+    InventoryBalance.objects.select_for_update().get(product=product)
+    # The shelf date describes remaining stock, not the lots inside the return.
+    pickup.receipt = _return_warehouse_stock(
+        actor, product, entry.returned_quantity, f'Retur #{pk} · {entry.customer.name} · {entry.get_return_reason_display()}',
+        f'PICKUP:{pk}', timezone.localdate())
+    pickup.save(update_fields=['receipt'])
 
 
 @atomic_write
@@ -108,6 +167,7 @@ def record_consignment_visit(
     billing_status=ConsignmentVisitEntry.BillingStatus.BILLED_PAID,
     physical_stamp_verified=True,
     adjust_warehouse=True,
+    activity=None,
 ):
     """Record a pharmacy consignment check ('titip jual'):
     1. Remaining physical stock at the pharmacy,
@@ -121,12 +181,12 @@ def record_consignment_visit(
         raise BusinessError('INVALID_STATE', 'Verifikasi master outlet sebelum mencatat titip jual.')
     if not customer.is_active and added_quantity > 0:
         raise BusinessError('INVALID_STATE', 'Pelanggan nonaktif tidak dapat menerima tambahan stok titipan baru.')
-    product = get_object_or_404(Product, pk=product_id, is_active=True)
+    product = get_object_or_404(Product.objects.select_for_update(), pk=product_id, is_active=True)
     for val in (sold_quantity, remaining_stock, added_quantity, returned_quantity):
         integer_input(val, 0)
 
     visit_date = visit_date or timezone.localdate()
-    consignment, _ = ConsignmentStock.objects.get_or_create(customer=customer, product=product)
+    consignment, _ = ConsignmentStock.objects.select_for_update().get_or_create(customer=customer, product=product)
     previous_stock = consignment.quantity_on_display
 
     if previous_stock > 0 and sold_quantity + remaining_stock != previous_stock:
@@ -188,26 +248,16 @@ def record_consignment_visit(
             f'Titip jual ke {customer.name} ({product.sku})',
             source_prefix,
         )
-    if adjust_warehouse and returned_quantity > 0:
-        _return_warehouse_stock(
-            actor,
-            product,
-            returned_quantity,
-            f'Tarik stok titipan dari {customer.name} ({product.sku})',
-            source_prefix,
-            visit_date,
-        )
-
     closing_stock = remaining_stock - returned_quantity + added_quantity
     consignment.quantity_on_display = closing_stock
     consignment.total_placed += added_quantity
     consignment.total_sold += sold_quantity
     consignment.total_returned += returned_quantity
     consignment.last_checked_date = visit_date
-    if nearest_expiry_date is not None:
-        consignment.nearest_expiry_date = nearest_expiry_date
-    elif closing_stock == 0:
+    if closing_stock == 0:
         consignment.nearest_expiry_date = None
+    elif nearest_expiry_date is not None:
+        consignment.nearest_expiry_date = nearest_expiry_date
     consignment.save()
 
     clean_note = (note or '').strip()
@@ -227,19 +277,18 @@ def record_consignment_visit(
     if len(summary_parts) > 4:
         result_text += ' ' + ' '.join(summary_parts[4:])
 
-    activity = Activity.objects.create(
-        customer=customer,
-        sales=customer.owner,
-        kind=Activity.Kind.VISIT,
-        stage=Activity.Stage.WON if sold_quantity > 0 else Activity.Stage.INTERESTED,
-        scheduled_date=visit_date,
-        status=Activity.Status.DONE,
-        note=clean_note or f'Kunjungan cek stok titip jual {product.name}',
-        result=result_text,
-        completed_at=timezone.now(),
-    )
+    if activity is None:
+        activity = Activity.objects.create(
+            customer=customer, sales=customer.owner, kind=Activity.Kind.VISIT,
+            purpose=Activity.Purpose.SHELF,
+            scheduled_date=visit_date, status=Activity.Status.DONE,
+            note=clean_note or f'Kunjungan cek stok titip jual {product.name}',
+            result=result_text, completed_at=timezone.now(),
+        )
+    elif activity.customer_id != customer.pk or activity.sales_id != customer.owner_id or activity.status != 'PLANNED':
+        raise BusinessError('INVALID_STATE', 'Agenda tidak sesuai dengan apotek atau Sales.')
 
-    return ConsignmentVisitEntry.objects.create(
+    entry = ConsignmentVisitEntry.objects.create(
         customer=customer,
         product=product,
         sales=customer.owner,
@@ -260,6 +309,9 @@ def record_consignment_visit(
         closing_stock=closing_stock,
         note=clean_note,
     )
+    if adjust_warehouse and returned_quantity:
+        OutletReturn.objects.create(entry=entry)
+    return entry
 
 
 def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, as_of=None, detail=True):
@@ -286,7 +338,8 @@ def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, 
     if detail:
         prefetches.append(Prefetch(
             'consignment_entries',
-            queryset=ConsignmentVisitEntry.objects.select_related('product', 'sales').order_by('-visit_date', '-pk'),
+            queryset=ConsignmentVisitEntry.objects.select_related('product', 'sales').annotate(
+                received=Sum('payments__amount', default=0)).order_by('-visit_date', '-pk'),
         ))
     else:
         deferred_by_customer = dict(
@@ -294,6 +347,9 @@ def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, 
             .filter(customer__in=scope, billing_status=ConsignmentVisitEntry.BillingStatus.DEFERRED)
             .values_list('customer_id').annotate(total=Sum('net_billed_rupiah'))
         )
+        payments = ConsignmentPayment.objects.filter(bill__customer__in=scope, bill__billing_status='DEFERRED')
+        for pk, amount in payments.values_list('bill__customer_id').annotate(total=Sum('amount')):
+            deferred_by_customer[pk] = deferred_by_customer.get(pk, 0) - amount
     customers = list(scope.select_related('owner').prefetch_related(*prefetches))
     outlets = []
     for customer in customers:
@@ -317,7 +373,7 @@ def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, 
             if is_weak:
                 weak_items.append(s.product.name)
             days_to_expiry = (s.nearest_expiry_date - as_of).days if s.nearest_expiry_date else None
-            is_near_expiry = bool(s.quantity_on_display > 0 and days_to_expiry is not None and days_to_expiry <= 180)
+            is_near_expiry = bool(s.quantity_on_display > 0 and s.nearest_expiry_date and s.nearest_expiry_date <= pull_deadline(as_of))
             if is_near_expiry:
                 near_expiry_items.append(s.product.name)
             if not detail and not (is_weak or is_near_expiry):
@@ -345,7 +401,7 @@ def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, 
             })
         all_entries = list(customer.consignment_entries.all()) if detail else []
         deferred_billing_rupiah = sum(
-            e.net_billed_rupiah for e in all_entries
+            e.net_billed_rupiah - e.received for e in all_entries
             if e.billing_status == ConsignmentVisitEntry.BillingStatus.DEFERRED
         ) if detail else deferred_by_customer.get(customer.pk, 0)
         recent_entries = [
@@ -368,6 +424,7 @@ def pharmacy_consignment_overview(actor, selected_sales=None, customer_id=None, 
                 'gross_rupiah': e.gross_rupiah,
                 'discount_percent': e.discount_percent,
                 'net_billed_rupiah': e.net_billed_rupiah,
+                'outstanding': e.net_billed_rupiah - e.received if e.billing_status == 'DEFERRED' else 0,
                 'physical_stamp_verified': e.physical_stamp_verified,
                 'closing_stock': e.closing_stock,
                 'sales_name': e.sales.get_full_name() or e.sales.username,

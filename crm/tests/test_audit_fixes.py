@@ -88,7 +88,7 @@ class AuditFixTests(TestCase):
             self.assertEqual(safe_return(url, '/'), '/')
 
     def test_activity_completion_returns_to_dashboard_context(self):
-        activity = Activity.objects.create(customer=self.customer,sales=self.sales,kind='VISIT')
+        activity = Activity.objects.create(customer=self.customer,sales=self.sales,kind='INTERACTION')
         back = '/?view=activities&schedule=late&period=7'
         response = self.client.post(f'/activities/{activity.pk}/complete/?'+urlencode({'return_to':back}), {'stage':'CONTACTED','result':'Selesai'})
         self.assertEqual(response.url,back)

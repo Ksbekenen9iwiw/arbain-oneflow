@@ -25,6 +25,8 @@ class VisitPlanTests(TestCase):
         return customer
 
     def test_plan_ranks_by_reason_and_lists_what_to_bring(self):
+        self.products[0].balance.on_hand = 4
+        self.products[0].balance.save()
         empty = self.outlet(self.sales, 'A', 'solo', {0: (4, 0), 1: (2, 5)})
         late = self.outlet(self.sales, 'B', 'sragen', {0: (1, 6)})
         self.outlet(self.sales, 'C', 'solo', {0: (1, 6)})
@@ -36,6 +38,9 @@ class VisitPlanTests(TestCase):
         self.assertEqual(plan[0]['activity_id'], str(activity.pk))
         self.assertEqual(plan[1]['reasons'], [{'kind': 'EMPTY', 'value': 1}])
         self.assertEqual([(item['name'], item['quantity']) for item in plan[1]['bring']], [('Produk P0', 4)])
+        self.products[0].balance.reserved = 4
+        self.products[0].balance.save()
+        self.assertEqual(visit_plan(self.sales, self.as_of)[1]['bring'], [])
 
     def test_plan_keeps_outlets_of_one_area_together(self):
         first = self.outlet(self.sales, 'A', 'solo', {0: (3, 0), 1: (3, 0), 2: (3, 0)})

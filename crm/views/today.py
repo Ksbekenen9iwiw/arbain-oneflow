@@ -36,6 +36,9 @@ from crm.services.consignment import (
 )
 from crm.services.sales_attendance import completed_visit_weeks
 from crm.services.visit_plan import attention as consignment_attention, visit_plan
+from crm.services.agenda import LABELS, task_for, with_context
+from crm.services.replenishment import queue
+from crm.services.consignment_pharmacy import expiry_tasks, pending_returns
 from crm.services.supply import supply_alerts
 from crm.views.common import page
 
@@ -82,11 +85,15 @@ def _today_page(request, overrides=None, status=200):
         saved_target = SalesTarget.objects.filter(sales_id=selected_sales, month=as_of.replace(day=1)).first() if selected_sales else None
         context['target_form'] = SalesTargetForm(actor=request.user, initial={'month': as_of.replace(day=1), 'sales': selected_sales or None, 'target_rupiah': saved_target.target_rupiah if saved_target else None})
     if role != 'WAREHOUSE':
-        agenda = list(dashboard_activities(request.user, selected_sales or None).filter(status='PLANNED').select_related('customer__owner', 'sales'))
+        agenda = list(with_context(dashboard_activities(request.user, selected_sales or None)
+                                   .filter(status='PLANNED').select_related('customer__owner', 'sales')))
         for activity in agenda:
+            activity.task = task_for(activity)
+            activity.action_label = LABELS[activity.task]
             dates = [date for date in (activity.scheduled_date, activity.followup_date) if date]
             activity.due = min(dates) if dates else None
         context['agenda'] = sorted(agenda, key=lambda item: (item.due is None, item.due or as_of, item.pk))
+        context['expiry_tasks'] = expiry_tasks(request.user, as_of, context['agenda'], selected_sales)
     # Only what the "Pesanan terkait" choice of a listed action needs; whole orders made this page ten times heavier.
     context['action_orders'] = [
         {'id': str(o.pk), 'customer_id': str(o.customer_id),
@@ -94,10 +101,16 @@ def _today_page(request, overrides=None, status=200):
         for o in orders_for(request.user).exclude(status='CANCELLED').filter(sales=F('customer__owner'), customer_id__in={a.customer_id for a in all_actions}).select_related('customer')
     ] if role != 'WAREHOUSE' else []
     context['sample_tasks'] = sample_tasks(request.user)
+    context['replenishments'] = queue(request.user, as_of, selected_sales)
+    context['outlet_returns'] = pending_returns(request.user, selected_sales)
     context['supply_alerts'] = supply_alerts(request.user)
     context['attendance_recaps'] = sales_attendance_recap(request.user, as_of, selected_sales or None)
     context['visit_weeks'] = completed_visit_weeks(request.user, as_of, selected_sales or None)
     context['visit_plan'] = visit_plan(request.user, as_of) if role == 'SALES' else []
+    if context['visit_plan']:
+        labels = {str(a.pk): a.action_label for a in agenda}
+        for item in context['visit_plan']:
+            item['action_label'] = labels.get(item['activity_id'])
     # The sales dashboard has no outlet monitoring section.
     context['consignment_outlets'] = [] if role == 'SALES' else pharmacy_consignment_overview(request.user, selected_sales or None, detail=False)
     context['product_traction'] = product_traction_analysis(as_of)

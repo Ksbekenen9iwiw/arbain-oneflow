@@ -73,9 +73,13 @@ def _compute_candidates(actor, as_of, ignored_order_id=None):
         value = values[customer.id]
         return priority_score(overdue, value, maximum), {'customer_code': customer.code, 'customer_name': customer.name, 'sales_name': customer.owner.get_full_name() or customer.owner.username, 'overdue_days': overdue, 'value_90_days_rupiah': value, 'max_value_90_days_rupiah': maximum, 'due_date': due.isoformat(), 'urgency_weight': 0.8, 'value_weight': 0.2}
 
-    for activity in Activity.objects.filter(customer_id__in=customers, status='PLANNED', followup_date__lte=as_of).order_by('followup_date', 'pk'):
+    from crm.services.agenda import task_for, with_context
+    planned = Activity.objects.filter(customer_id__in=customers, status='PLANNED', followup_date__lte=as_of)
+    for activity in with_context(planned).order_by('followup_date', 'pk'):
+        if task_for(activity) in ('SHELF', 'FIRST', 'PAYMENT', 'SAMPLE'):
+            continue
         priority, reasons = common(customers[activity.customer_id], activity.followup_date)
-        reasons.update({'activity_id': activity.id, 'note': activity.note, 'stage': activity.get_stage_display(), 'recorded_at': activity.created_at.isoformat()})
+        reasons.update({'activity_id': activity.id, 'note': activity.note, 'recorded_at': activity.created_at.isoformat()})
         candidates.append(Candidate(f'FOLLOWUP:{activity.id}', activity.customer_id, None, 'FOLLOWUP', activity.followup_date, None, None, priority, 'READY', reasons))
     for (customer_id, product_id), quantities in daily.items():
         dates = sorted(quantities)[-6:]
@@ -135,7 +139,7 @@ def record_action(actor, key, outcome, note, next_date=None, order_id=None, as_o
         if (previous.outcome, previous.note, previous.next_date, previous.order_id) == (outcome, note, next_date, order_id):
             return previous
         if previous.outcome in {'DONE', 'DISMISSED'}:
-            raise BusinessError('ACTION_ALREADY_RESOLVED', 'Tindakan ini sudah diselesaikan. Catat aktivitas baru bila perlu.')
+            raise BusinessError('ACTION_ALREADY_RESOLVED', 'Tindakan ini sudah selesai.')
     linked_order = None
     if order_id is not None:
         linked_order = orders_for(actor).filter(pk=order_id).first()
@@ -151,7 +155,7 @@ def record_action(actor, key, outcome, note, next_date=None, order_id=None, as_o
     if linked_order and (linked_order.customer_id != customer.id or linked_order.sales_id != customer.owner_id):
         raise BusinessError('INVALID_INPUT', 'Pesanan harus milik pelanggan dan sales penanggung jawab yang sama.')
     if outcome == 'DONE' and not note and not linked_order:
-        raise BusinessError('INVALID_INPUT', 'Catat hasil interaksi atau tautkan pesanan untuk menyelesaikan tindakan.')
+        raise BusinessError('INVALID_INPUT', 'Isi catatan komunikasi atau tautkan pesanan untuk menyelesaikan tindakan.')
     if outcome == 'DISMISSED' and not note:
         raise BusinessError('INVALID_INPUT', 'Alasan penolakan wajib diisi.')
     if outcome == 'SNOOZED' and (type(next_date) is not date or next_date <= as_of):

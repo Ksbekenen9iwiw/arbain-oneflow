@@ -92,7 +92,7 @@ function prefetchRoute(pathname: string) {
     return prefetchLoader("crm_form");
   if (/^\/customers\/\d+\/$/.test(pathname))
     return prefetchLoader("customer_detail");
-  if (/^\/activities\/\d+\//.test(pathname))
+  if (/^\/activities\/\d+\//.test(pathname) || /^\/customers\/\d+\/visit\/$/.test(pathname))
     return prefetchLoader("activity_detail");
   if (pathname === "/orders/new/" || /^\/orders\/\d+\/edit\/$/.test(pathname))
     return prefetchLoader("order_form");

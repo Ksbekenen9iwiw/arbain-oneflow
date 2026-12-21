@@ -65,7 +65,8 @@ def customer_records(actor, params, as_of):
         records = records.filter(source_pending=True)
     elif status:
         records = records.filter(is_active=status == 'active', source_pending=False)
-    records = list(records.prefetch_related(Prefetch('activities', queryset=Activity.objects.order_by('-created_at', '-pk'))))
+    from crm.services.agenda import LABELS, task_for, with_context
+    records = list(records.prefetch_related(Prefetch('activities', queryset=with_context(Activity.objects.order_by('-created_at', '-pk')))))
     for customer in records:
         activities = list(customer.activities.all())
         planned = [a for a in activities if a.status == 'PLANNED']
@@ -75,9 +76,10 @@ def customer_records(actor, params, as_of):
             'open_count': len(planned),
             'overdue_count': sum(activity_due(a) is not None and activity_due(a) < as_of for a in planned),
             'today_count': sum(activity_due(a) == as_of for a in planned),
-            'next_activity': {'id': next_activity.pk, 'kind': next_activity.get_kind_display(), 'due': activity_due(next_activity)} if next_activity else None,
-            'latest_stage': max(activities, key=lambda a: (a.completed_at or a.created_at, a.pk)).get_stage_display() if activities else None,
-            'latest_recorded_at': max((a.completed_at or a.created_at for a in activities), default=None),
+            'next_activity': {'id': next_activity.pk, 'kind': next_activity.get_kind_display(), 'due': activity_due(next_activity),
+                              'action_label': LABELS[task_for(next_activity)]} if next_activity else None,
+            'last_visit': max((a.completed_at or a.created_at for a in activities
+                               if a.kind == 'VISIT' and a.status == 'DONE'), default=None),
         }
     counts = {'all': len(records), 'overdue': sum(c.summary['overdue_count'] > 0 for c in records), 'today': sum(c.summary['today_count'] > 0 for c in records)}
     if view:
@@ -101,9 +103,11 @@ def customer_records(actor, params, as_of):
 
 
 def customer_history(actor, customer_id):
+    from crm.services.agenda import LABELS, task_for, with_context
     customer = get_object_or_404(customers_for(actor), pk=customer_id)
-    activities = list(customer.activities.select_related('sales', 'customer__owner'))
+    activities = list(with_context(customer.activities.select_related('sales', 'customer__owner')))
     for activity in activities:
+        activity.action_label = LABELS[task_for(activity)]
         activity.due = activity_due(activity)
     opened = sorted((a for a in activities if a.status == 'PLANNED'), key=lambda a: (a.due is None, a.due or timezone.localdate(), a.pk))
     orders = list(orders_for(actor).filter(customer=customer).prefetch_related('lines__product'))

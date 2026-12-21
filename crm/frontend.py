@@ -114,8 +114,9 @@ def encode(value, role):
         return dict(id=str(value.pk), product=encode(value.product, role), quantity=str(value.quantity),
                     price=str(value.unit_price_rupiah), subtotal=str(value.subtotal_rupiah))
     if isinstance(value, Activity):
-        return dict(id=str(value.pk), customer=encode(value.customer, role), sales=person(value.sales),
-                    kind=value.kind, kind_label=value.get_kind_display(), stage=value.get_stage_display(),
+        return dict(id=str(value.pk) if value.pk else None, customer=encode(value.customer, role), sales=person(value.sales),
+                    kind=value.kind, kind_label=value.get_kind_display(),
+                    action_label=getattr(value, 'action_label', None),
                     status=value.status, status_label=value.get_status_display(), note=value.note, result=value.result,
                     scheduled_date=encode(value.scheduled_date, role), followup_date=encode(value.followup_date, role),
                     due=encode(getattr(value, 'due', None), role), created_at=encode(value.created_at, role),

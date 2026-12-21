@@ -82,10 +82,11 @@ class DesktopWorkflowTests(TestCase):
         self.assertEqual([activity.pk for activity in response.context['agenda']], [own.pk])
         self.assertContains(response, f'/activities/{own.pk}/complete/')
 
-    def test_activity_inherits_latest_customer_stage(self):
+    def test_agenda_does_not_inherit_legacy_customer_stage(self):
         Activity.objects.create(customer=self.customer, sales=self.sales, stage='INTERESTED', status='DONE', result='Tertarik')
         response = self.client.get(f'/customers/{self.customer.id}/activities/new/')
-        self.assertEqual(response.context['form'].initial['stage'], 'INTERESTED')
+        self.assertNotIn('stage', response.context['form'].fields)
+        self.assertEqual(response.context['form'].initial['purpose'], 'SHELF')
 
     def test_desktop_screen_templates_render_for_each_role(self):
         shared = ['/', '/stock/', '/orders/', f'/orders/{self.order.id}/', '/samples/', f'/samples/{self.sample.id}/']

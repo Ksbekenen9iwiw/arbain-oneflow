@@ -1,7 +1,6 @@
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // Retains Astryx form-two-column's single-submit frame and pinned actions.
 import { Layout, LayoutContent, LayoutFooter } from "@/kit";
-import { Selector } from "@/kit";
 import {
   VStack,
   HStack,
@@ -50,8 +49,7 @@ export default function CrmForm() {
       />
     ) : null;
   };
-  const plannedDate =
-    values.kind === "FOLLOWUP" ? "followup_date" : "scheduled_date";
+  const visit = values.purpose === "SHELF";
   return (
     <Layout
       height="fill"
@@ -79,66 +77,35 @@ export default function CrmForm() {
               ))}
               {activity ? (
                 <>
-                  <Selector
-                    label="Apa yang ingin dicatat?"
-                    value={String(values.status || "PLANNED")}
-                    options={[
-                      { value: "PLANNED", label: "Jadwalkan aktivitas" },
-                      { value: "DONE", label: "Catat interaksi selesai" },
-                    ]}
-                    onChange={(v) => onChange("status", v)}
-                  />
                   <input
                     type="hidden"
                     name="status"
                     value={String(values.status || "PLANNED")}
                   />
-                  <VStack gap={4}>
-                    {field("kind")}
-                    {field("stage")}
-                  </VStack>
                   {done ? (
                     <VStack gap={4}>
-                      {field("scheduled_date", {
-                        label: "Tanggal aktivitas (opsional)",
-                        required: false,
-                      })}
+                      <input type="hidden" name="kind" value="INTERACTION" />
+                      <input type="hidden" name="purpose" value="CONTACT" />
                       {field("result", {
                         required: true,
-                        label: "Hasil interaksi",
+                        label: "Catatan komunikasi",
                       })}
-                      {field("note", { label: "Catatan tambahan (opsional)" })}
                       {field("followup_date", {
-                        label: "Tindak lanjut berikutnya (opsional)",
+                        label: "Hubungi lagi pada (opsional)",
                         required: false,
-                        help: "Jika diisi, satu aktivitas tindak lanjut baru akan dibuat setelah hasil ini disimpan.",
+                        help: "",
                       })}
                     </VStack>
                   ) : (
                     <VStack gap={4}>
-                      {field(plannedDate, {
-                        label:
-                          values.kind === "VISIT"
-                            ? "Tanggal kunjungan"
-                            : values.kind === "FOLLOWUP"
-                              ? "Tanggal tindak lanjut"
-                              : "Tanggal interaksi (opsional)",
-                        required: values.kind !== "INTERACTION",
+                      {field("purpose", { label: "Tujuan", required: true })}
+                      <input type="hidden" name="kind" value={visit ? "VISIT" : "FOLLOWUP"} />
+                      {field(visit ? "scheduled_date" : "followup_date", {
+                        label: visit ? "Tanggal kunjungan" : values.purpose === "PAYMENT" ? "Tanggal penagihan" : "Tanggal menghubungi",
+                        required: true,
                         help: "",
                       })}
-                      {field("note", { label: "Rencana / catatan (opsional)" })}
-                      {/* Hidden values are deliberately omitted from POST; their draft remains when changing intent. */}
-                      {spec.fields
-                        .filter(
-                          (f) =>
-                            [
-                              "result",
-                              plannedDate === "followup_date"
-                                ? "scheduled_date"
-                                : "followup_date",
-                            ].includes(f.key) && f.errors.length,
-                        )
-                        .map((f) => field(f.key))}
+                      {field("note", { label: "Catatan (opsional)" })}
                     </VStack>
                   )}
                 </>
@@ -183,7 +150,7 @@ export default function CrmForm() {
               label={
                 activity
                   ? done
-                    ? "Simpan hasil interaksi"
+                    ? "Simpan komunikasi"
                     : "Simpan jadwal"
                   : "Simpan pelanggan"
               }

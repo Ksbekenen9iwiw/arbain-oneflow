@@ -188,6 +188,12 @@ class StockBatch(models.Model):
 
 
 class Activity(models.Model):
+    class Purpose(models.TextChoices):
+        SHELF = 'SHELF', 'Cek titipan'
+        PAYMENT = 'PAYMENT', 'Tagih pembayaran'
+        PROSPECT = 'PROSPECT', 'Penawaran mitra baru'
+        CONTACT = 'CONTACT', 'Komunikasi biasa'
+
     class Kind(models.TextChoices):
         VISIT = 'VISIT', 'Kunjungan'
         INTERACTION = 'INTERACTION', 'Interaksi'
@@ -208,6 +214,7 @@ class Activity(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='activities')
     sales = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='activities')
     kind = models.CharField('Jenis aktivitas', max_length=20, choices=Kind.choices, default=Kind.VISIT)
+    purpose = models.CharField('Tujuan agenda', max_length=12, choices=Purpose.choices, blank=True, default='')
     stage = models.CharField('Tahap prospek', max_length=20, choices=Stage.choices, default=Stage.NEW)
     scheduled_date = models.DateField('Tanggal kunjungan', null=True, blank=True)
     followup_date = models.DateField('Tanggal tindak lanjut', null=True, blank=True)
@@ -510,6 +517,63 @@ class ConsignmentVisitEntry(models.Model):
 
     class Meta:
         ordering = ['-visit_date', '-created_at', '-pk']
+
+
+class OutletReturn(models.Model):
+    """Only new, physically collected returns need a warehouse receipt."""
+
+    entry = models.OneToOneField(ConsignmentVisitEntry, on_delete=models.PROTECT, related_name='pickup')
+    receipt = models.OneToOneField(StockMovement, null=True, blank=True, on_delete=models.PROTECT)
+
+
+class Replenishment(models.Model):
+    class State(models.TextChoices):
+        REQUESTED = 'REQUESTED', 'Diminta'
+        READY = 'READY', 'Disiapkan'
+        CARRIED = 'CARRIED', 'Dibawa Sales'
+        RECEIVED = 'RECEIVED', 'Diterima apotek'
+        CANCELLED = 'CANCELLED', 'Dibatalkan'
+        RETURNED = 'RETURNED', 'Kembali ke Gudang · ditahan'
+
+    activity = models.ForeignKey(Activity, on_delete=models.PROTECT, related_name='replenishments')
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+    due = models.DateField()
+    state = models.CharField(max_length=12, choices=State.choices, default=State.REQUESTED)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['activity', 'product'], name='one_request_per_visit_product'),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name='positive_request'),
+        ]
+
+
+class ReplenishmentLot(models.Model):
+    request = models.ForeignKey(Replenishment, on_delete=models.PROTECT, related_name='lots')
+    batch = models.ForeignKey(StockBatch, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+
+
+class ReplenishmentEvent(models.Model):
+    request = models.ForeignKey(Replenishment, on_delete=models.PROTECT, related_name='events')
+    state = models.CharField(max_length=12, choices=Replenishment.State.choices)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ConsignmentPayment(models.Model):
+    bill = models.ForeignKey(ConsignmentVisitEntry, on_delete=models.PROTECT, related_name='payments')
+    activity = models.ForeignKey(Activity, on_delete=models.PROTECT, related_name='payments')
+    amount = models.PositiveBigIntegerField()
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['activity', 'bill'], name='one_payment_per_activity_bill'),
+            models.CheckConstraint(condition=Q(amount__gt=0), name='positive_payment'),
+        ]
 
 
 class ProductCarryDirective(models.Model):

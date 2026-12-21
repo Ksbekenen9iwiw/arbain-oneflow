@@ -1,3 +1,4 @@
+import { complementaryCount } from "./shelfCount";
 import { DropdownMenu } from "@/kit";
 import { Collapsible } from "@/kit";
 import { useEffect, useState } from "react";
@@ -105,6 +106,11 @@ export default function CustomerDetail() {
     `/customers/${customer.id}/activities/new/`,
     page.url,
   );
+  const visitUrl = withReturn(`/customers/${customer.id}/visit/`, page.url);
+  const paymentUrl = withReturn(`/customers/${customer.id}/visit/?task=payment`, page.url);
+  const hasStock = Boolean(d.consignment?.items?.length);
+  const canVisit = customer.is_active && !customer.source_pending;
+  const visitLabel = hasStock ? "Cek rak" : "Titip pertama";
   const orderUrl = withReturn(`/orders/new/?customer=${customer.id}`, page.url);
   const focusRecord = (id: string) =>
     requestAnimationFrame(() => {
@@ -135,8 +141,8 @@ export default function CustomerDetail() {
           ? "Belum diverifikasi"
           : `${customer.outlet_type_label} · Diskon ${customer.discount_percent}%`}
       </Fact>
-      <Fact label="Tahap terakhir dicatat">
-        {d.latest_stage || "Belum ada aktivitas"}
+      <Fact label="Cek rak terakhir">
+        {d.consignment?.last_checked_date ? dateLabel(d.consignment.last_checked_date) : "Belum dicek"}
       </Fact>
       <Fact label="Telepon">{customer.phone || "Belum diisi"}</Fact>
       <Fact label="Alamat">{customer.address || "Belum diisi"}</Fact>
@@ -164,29 +170,15 @@ export default function CustomerDetail() {
                         page.url,
                       )}
                     />
-                    <Button
-                      label="Catat aktivitas"
-                      variant="secondary"
-                      href={activityUrl}
-                    />
                   </>
-                ) : (
-                  <Button
-                    label="Catat aktivitas"
-                    variant="primary"
-                    href={activityUrl}
-                  />
-                )}
-                {d.consignment_form_default && (
-                  <Button
-                    label="Catat titip jual"
-                    variant="secondary"
-                    onClick={() => {
-                      setConsignRetry(false);
-                      setSelectedProductId("");
-                      setConsignOpen(true);
-                    }}
-                  />
+                ) : canVisit && (
+                  <>
+                    <Button label={visitLabel} variant="primary" href={visitUrl} />
+                    {Number(d.consignment?.deferred_billing_rupiah) > 0 && (
+                      <Button label="Catat pembayaran" variant="secondary" href={paymentUrl} />
+                    )}
+                    <Button label="Jadwalkan" variant="secondary" href={activityUrl} />
+                  </>
                 )}
                 {customer.is_active && (
                   <DropdownMenu
@@ -239,7 +231,7 @@ export default function CustomerDetail() {
               <Banner
                 status="info"
                 title="Pelanggan nonaktif"
-                description="Riwayat dan pencatatan aktivitas tetap tersedia. Pesanan baru hanya dapat dibuat untuk pelanggan aktif."
+                description="Riwayat tetap tersedia. Pelanggan nonaktif tidak dapat menerima titipan baru."
               />
             )}
             <VStack className="oneflow-panel" gap={3} aria-label="Tindakan berikutnya">
@@ -325,17 +317,17 @@ export default function CustomerDetail() {
               >
                 <Card padding={4}>
                   <VStack gap={2}>
-                    <Text type="supporting">Hasil aktivitas terakhir</Text>
+                    <Text type="supporting">Catatan terakhir</Text>
                     {last ? (
                       <>
                         <Text weight="semibold">
-                          {last.kind_label} · {last.stage}
+                          {last.kind_label}
                         </Text>
                         <Text maxLines={2}>{last.result}</Text>
                         <Text type="supporting">{activityTiming(last)}</Text>
                         <HStack>
                           <Button
-                            label="Baca hasil aktivitas"
+                            label="Lihat riwayat"
                             variant="secondary"
                             size="sm"
                             onClick={() => showHistory(last.id)}
@@ -343,20 +335,7 @@ export default function CustomerDetail() {
                         </HStack>
                       </>
                     ) : (
-                      <>
-                        <Text>Belum ada aktivitas yang diselesaikan</Text>
-                        <HStack>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            label="Catat hasil komunikasi"
-                            href={withReturn(
-                              `/customers/${customer.id}/activities/new/?intent=done`,
-                              page.url,
-                            )}
-                          />
-                        </HStack>
-                      </>
+                      <Text>Belum ada catatan.</Text>
                     )}
                   </VStack>
                 </Card>
@@ -554,7 +533,7 @@ export default function CustomerDetail() {
                         }
                         endContent={
                           <Button
-                            label="Catat hasil"
+                            label={a.action_label || "Buka agenda"}
                             href={withReturn(
                               `/activities/${a.id}/complete/`,
                               page.url,
@@ -642,16 +621,12 @@ export default function CustomerDetail() {
                         : ""}
                       ).
                     </Text>
-                    {d.consignment_form_default && (
+                    {canVisit && hasStock && (
                       <Button
                         size="sm"
                         variant="primary"
-                        label="Catat kunjungan titip jual"
-                        onClick={() => {
-                          setConsignRetry(false);
-                          setSelectedProductId("");
-                          setConsignOpen(true);
-                        }}
+                        label="Cek rak"
+                        href={visitUrl}
                       />
                     )}
                   </HStack>
@@ -660,16 +635,12 @@ export default function CustomerDetail() {
                     empty={
                       <Empty
                         title="Belum ada stok titip jual di apotek ini"
-                        description="Catat penempatan barang titip jual pertama saat kunjungan sales."
+                        description="Minta barang ke Gudang. Saldo rak bertambah saat apotek menerima barang."
                         action={
-                          d.consignment_form_default ? (
+                          canVisit ? (
                             <Button
-                              label="Catat titip jual pertama"
-                              onClick={() => {
-                                setConsignRetry(false);
-                                setSelectedProductId("");
-                                setConsignOpen(true);
-                              }}
+                              label="Titip pertama"
+                              href={visitUrl}
                             />
                           ) : undefined
                         }
@@ -764,7 +735,7 @@ export default function CustomerDetail() {
                           </Text>
                         ),
                       },
-                      ...(d.consignment_form_default
+                      ...(canVisit && d.consignment_form_default
                         ? [
                             {
                               key: "action",
@@ -773,7 +744,7 @@ export default function CustomerDetail() {
                                 <Button
                                   size="sm"
                                   variant="secondary"
-                                  label="Cek / isi ulang"
+                                  label="Form satu produk"
                                   onClick={() => {
                                     setConsignRetry(false);
                                     setSelectedProductId(
@@ -1056,13 +1027,11 @@ export default function CustomerDetail() {
                                         )}
                                       />
                                     </HStack>
-                                    <Text type="supporting">
-                                      Tahap dicatat: {e.activity.stage}
-                                      {e.activity.scheduled_date ||
-                                      e.activity.followup_date
-                                        ? ` · Jadwal aktivitas: ${dateLabel(e.activity.scheduled_date || e.activity.followup_date)}`
-                                        : ""}
-                                    </Text>
+                                    {(e.activity.scheduled_date || e.activity.followup_date) && (
+                                      <Text type="supporting">
+                                        Jadwal: {dateLabel(e.activity.scheduled_date || e.activity.followup_date)}
+                                      </Text>
+                                    )}
                                     {e.activity.note &&
                                       e.activity.note !== e.activity.result && (
                                         <Fact label="Catatan aktivitas">
@@ -1158,7 +1127,7 @@ export default function CustomerDetail() {
                             onClick={() => setFilter("all")}
                           />
                         ) : (
-                          <Button label="Catat aktivitas" href={activityUrl} />
+                          canVisit && <Button label="Jadwalkan kunjungan" href={activityUrl} />
                         )
                       }
                     />
@@ -1242,17 +1211,13 @@ export default function CustomerDetail() {
                       : "0",
                   };
                 }
-                if (name === "sold_quantity") {
+                if (name === "sold_quantity" || name === "remaining_stock") {
                   const found = (d.consignment?.items || []).find(
                     (i: Row) =>
                       String(i.product_id) === String(values.product_id),
                   );
-                  if (!found) return {};
-                  const prev = Number(found.quantity_on_display || 0);
-                  const sold = Math.max(0, Number(value || 0));
-                  return {
-                    remaining_stock: String(Math.max(0, prev - sold)),
-                  };
+                  const other = name === "sold_quantity" ? "remaining_stock" : "sold_quantity";
+                  return { [other]: complementaryCount(Number(found?.quantity_on_display || 0), value) };
                 }
                 return {};
               }}
@@ -1267,11 +1232,14 @@ export default function CustomerDetail() {
                     item.directive,
                 );
                 const prev = Number(found?.quantity_on_display || 0);
+                if (values.sold_quantity === "" || values.remaining_stock === "") {
+                  return <Text type="supporting">Isi sisa atau terjual antara 0 dan {prev}.</Text>;
+                }
                 const sold = Number(values.sold_quantity || 0);
                 const rem = Number(values.remaining_stock || 0);
-                const added = Number(values.added_quantity || 0);
+                const requested = Number(values.requested_quantity || 0);
                 const ret = Number(values.returned_quantity || 0);
-                const closing = Math.max(0, rem - ret + added);
+                const closing = Math.max(0, rem - ret);
                 const unitPrice = Number(found?.price_rupiah || 0);
                 const discountPct = Number(customer.discount_percent ?? 16);
                 const grossRp = sold * unitPrice;
@@ -1295,10 +1263,11 @@ export default function CustomerDetail() {
                     <Fact label="Ringkasan perubahan stok apotek">
                       Stok awal di apotek: {quantity(prev)} → Stok akhir setelah
                       kunjungan: {quantity(closing)} unit.
+                      {requested > 0 && ` Diminta ke Gudang: ${quantity(requested)}. Belum masuk rak.`}
                     </Fact>
                     <Fact label="Aturan tagihan titip jual (> 2 item) & diskon mitra">
                       {sold <= 2
-                        ? `Terjual ${quantity(sold)} item (≤ 2 item): Belum ditagih pada kunjungan ini (menunggu akumulasi kunjungan berikutnya).`
+                        ? `Terjual ${quantity(sold)} item (≤ 2 item): belum ditagih, tanpa akumulasi otomatis.`
                         : `Terjual ${quantity(sold)} item (> 2 item): Wajib ditagih · Diskon ${customer.outlet_type_label || "Apotek"} ${discountPct}%${unitPrice > 0 ? ` → Tagihan bersih ${money(netRp)}` : ""}.`}
                     </Fact>
                   </VStack>

@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from django.views.generic import RedirectView
 from crm import views
 from crm.views.customers import customer_verify
+from crm.views.consignment import outlet_return_receive, replenishment_step
 from crm.views import team
 from crm.views.assistant import assistant_ask, assistant_policy, assistant_usage_page
 from crm import offline
@@ -14,6 +15,8 @@ urlpatterns = [
     path('manifest.webmanifest', offline.manifest, name='manifest'),
     path('favicon.ico', RedirectView.as_view(url=settings.STATIC_URL + 'crm/design-system/logo/oneflow-ikon-aplikasi.svg', permanent=False)),
     path('', views.today, name='today'),
+    path('replenishment/<int:pk>/<str:action>/', replenishment_step, name='replenishment_step'),
+    path('outlet-returns/<int:pk>/receive/', outlet_return_receive, name='outlet_return_receive'),
     path('company-data/', company_archive, name='company_archive'),
     path('company-data/source/<int:report_id>/', company_archive_file, name='company_archive_file'),
     path('assistant/ask/', assistant_ask, name='assistant_ask'),
@@ -36,6 +39,7 @@ urlpatterns = [
     path('customers/<int:customer_id>/verify/', customer_verify, name='customer_verify'),
     path('customers/<int:customer_id>/', views.customer_detail, name='customer_detail'),
     path('customers/<int:customer_id>/activities/new/', views.activity_create, name='activity_create'),
+    path('customers/<int:customer_id>/visit/', views.customer_visit, name='customer_visit'),
     path('activities/<int:activity_id>/complete/', views.activity_complete, name='activity_complete'),
     path('products/new/', views.product_create, name='product_create'),
     path('products/<int:product_id>/', views.product_detail, name='product_detail'),

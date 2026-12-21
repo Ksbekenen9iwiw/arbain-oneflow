@@ -40,7 +40,7 @@ export function recommendationSubmitLabel(outcome: string): string {
   return (
     (
       {
-        DONE: "Simpan hasil tindak lanjut",
+        DONE: "Selesaikan tindak lanjut",
         SNOOZED: "Tunda rekomendasi",
         DISMISSED: "Tutup rekomendasi",
       } as Record<string, string>
@@ -69,7 +69,7 @@ export function recommendationEffect(
     return "Rekomendasi ini ditutup dengan alasan yang dicatat. Aktivitas tidak dibatalkan atau diselesaikan. Rekomendasi baru dapat muncul dari pemicu lain.";
   if (outcome === "DONE")
     return kind === "FOLLOWUP"
-      ? "Hasil disimpan dan aktivitas tindak lanjut asal ditandai selesai. Pesanan terkait tidak otomatis dikonfirmasi atau dikirim. Untuk membuat jadwal lanjutan, gunakan Catat hasil aktivitas di atas."
+      ? "Tindak lanjut ditandai selesai. Pesanan terkait tidak otomatis dikonfirmasi atau dikirim."
       : "Rekomendasi ditandai selesai. Jika diisi, catatan hasil menjadi interaksi pelanggan; pesanan yang dipilih ditautkan tanpa mengubah status atau stoknya.";
   return "Pilih keputusan untuk rekomendasi ini. Menunda atau menutup rekomendasi tidak mengubah jadwal aktivitas.";
 }

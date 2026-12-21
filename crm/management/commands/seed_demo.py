@@ -21,6 +21,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--as-of', default=timezone.localdate().isoformat())
+        parser.add_argument('--agenda-demo', action='store_true', help='Siapkan cek rak, penagihan dan permintaan titipan.')
         parser.add_argument('--show-demo-credentials', action='store_true')
         parser.add_argument('--fefo-demo', action='store_true', help='Tambahkan skenario batch FEFO berlabel simulasi pada HERBAL03.')
         parser.add_argument('--samples-demo', action='store_true', help='Tambahkan tiga skenario pengajuan sampel berlabel simulasi.')
@@ -103,6 +104,15 @@ class Command(BaseCommand):
                 SalesTarget.objects.create(sales=users[username], month=as_of.replace(day=1), target_rupiah=target)
             from crm.services.consignment import seed_consignment_and_alarms
             seed_consignment_and_alarms(as_of)
+            if options['agenda_demo']:
+                from crm.services.replenishment import request_units
+                Activity.objects.filter(customer=customers[1], status='PLANNED', kind='VISIT').update(
+                    purpose='SHELF', note='Cek rak madu dan herbal. Konfirmasi kebutuhan tambahan dengan apotek.')
+                Activity.objects.create(customer=customers[2], sales=users['nadia'], kind='FOLLOWUP', purpose='PAYMENT',
+                                        followup_date=as_of, note='Tanyakan pembayaran titipan sebelumnya.')
+                source = Activity.objects.create(customer=customers[7], sales=users['rafi'], kind='INTERACTION',
+                    purpose='CONTACT', status='DONE', completed_at=timezone.now(), result='Minta 3 botol Madu Bunga.')
+                request_units(users['rafi'], source, products['MADU02'].pk, 3, max(as_of, timezone.localdate()))
         self.stdout.write(self.style.SUCCESS(f'Data simulasi siap: 12 pelanggan, 8 SKU, 4 akun. Tanggal acuan {as_of}.'))
         if options['fefo_demo']:
             self.stdout.write('Skenario FEFO simulasi: HERBAL03 memiliki DEMO-A 20 unit (kedaluwarsa lebih dekat) dan DEMO-B 50 unit; pesanan 25 unit dialokasikan 20 + 5. Seluruh angka berlabel simulasi.')

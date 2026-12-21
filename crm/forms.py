@@ -59,19 +59,28 @@ class ProductForm(forms.ModelForm):
 class ActivityForm(forms.ModelForm):
     class Meta:
         model = Activity
-        fields = ['kind', 'stage', 'scheduled_date', 'followup_date', 'status', 'note', 'result']
+        fields = ['kind', 'purpose', 'scheduled_date', 'followup_date', 'status', 'note', 'result']
         widgets = {'scheduled_date': forms.DateInput(attrs={'type': 'date'}), 'followup_date': forms.DateInput(attrs={'type': 'date'}), 'note': forms.Textarea(attrs={'rows': 3}), 'result': forms.Textarea(attrs={'rows': 3})}
 
-    def __init__(self, *args, actor, **kwargs):
+    def __init__(self, *args, actor, purposes=None, **kwargs):
         require_role(actor, {'SALES', 'MANAGER'})
         super().__init__(*args, **kwargs)
-        self.fields['followup_date'].help_text = 'Pada aktivitas selesai, tanggal ini membuat rencana tindak lanjut baru.'
+        if purposes:
+            self.fields['purpose'].choices = [(p, Activity.Purpose(p).label) for p in purposes]
+        self.fields['result'].label = 'Catatan komunikasi'
+
+    def clean(self):
+        data = super().clean()
+        if (data.get('purpose') in ('SHELF', 'PAYMENT') or data.get('kind') == 'VISIT') and data.get('status') == 'DONE':
+            self.add_error('purpose', 'Buka agenda untuk mencatat stok atau pembayaran.')
+        if data.get('purpose') == 'SHELF' and data.get('kind') != 'VISIT':
+            self.add_error('purpose', 'Cek rak perlu kunjungan.')
+        return data
 
 
 class ActivityCompletionForm(forms.Form):
-    result = forms.CharField(label='Hasil interaksi', widget=forms.Textarea(attrs={'rows': 3}))
-    stage = forms.ChoiceField(label='Tahap prospek', choices=Activity.Stage.choices)
-    followup_date = forms.DateField(label='Tindak lanjut berikutnya (opsional)', help_text='Membuat satu aktivitas baru setelah hasil disimpan. Aktivitas ini tetap ditandai selesai.', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    result = forms.CharField(label='Catatan komunikasi', widget=forms.Textarea(attrs={'rows': 3}))
+    followup_date = forms.DateField(label='Hubungi lagi pada (opsional)', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
 
 
 class StrictIntegerField(forms.IntegerField):
@@ -230,7 +239,7 @@ class SampleOutcomeForm(forms.Form):
     def clean(self):
         data = super().clean()
         if data.get('outcome') == SampleRequest.Outcome.PURCHASED and not data.get('order_id'):
-            self.add_error('order_id', 'Pilih pesanan terkirim untuk mencatat hasil membeli.')
+            self.add_error('order_id', 'Pilih pesanan terkirim sebagai bukti pembelian.')
         if data.get('outcome') != SampleRequest.Outcome.PURCHASED:
             data['order_id'] = None
         return data
@@ -321,7 +330,7 @@ class BatchStatusForm(forms.Form):
 class ActionDecisionForm(forms.Form):
     key = forms.CharField(max_length=200, widget=forms.HiddenInput())
     outcome = forms.ChoiceField(label='Keputusan untuk rekomendasi', choices=[('', 'Pilih keputusan'), ('DONE', 'Sudah ditindaklanjuti'), ('SNOOZED', 'Ingatkan rekomendasi nanti'), ('DISMISSED', 'Tutup rekomendasi ini')])
-    note = forms.CharField(label='Hasil interaksi / alasan', required=False, widget=forms.Textarea(attrs={'rows': 2}))
+    note = forms.CharField(label='Catatan / alasan', required=False, widget=forms.Textarea(attrs={'rows': 2}))
     next_date = forms.DateField(label='Ingatkan rekomendasi pada', help_text='Tidak mengubah tanggal kunjungan atau tindak lanjut.', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
     order_id = StrictIntegerField(label='Nomor pesanan terkait (opsional)', required=False, min_value=1, max_value=2**63-1)
 
@@ -333,7 +342,7 @@ class ActionDecisionForm(forms.Form):
         if outcome == 'DISMISSED' and not data.get('note'):
             self.add_error('note', 'Tuliskan alasan menutup rekomendasi ini.')
         elif outcome == 'DONE' and not data.get('note') and not data.get('order_id'):
-            self.add_error('note', 'Catat hasil interaksi atau pilih pesanan terkait.')
+            self.add_error('note', 'Isi catatan komunikasi atau pilih pesanan terkait.')
         if outcome == 'SNOOZED' and (not data.get('next_date') or data['next_date'] <= timezone.localdate()):
             self.add_error('next_date', 'Pilih tanggal setelah hari ini.')
         return data
@@ -390,7 +399,8 @@ class ConsignmentVisitForm(forms.Form):
     product_id = forms.ChoiceField(label='Produk titip jual', choices=[])
     sold_quantity = StrictIntegerField(label='Terjual di apotek', min_value=0, max_value=2**63 - 1, initial=0, help_text='Ditagih bila laku lebih dari 2.')
     remaining_stock = StrictIntegerField(label='Sisa di apotek', min_value=0, max_value=2**63 - 1, initial=0)
-    added_quantity = StrictIntegerField(label='Tambahan dari gudang', min_value=0, max_value=2**63 - 1, initial=0)
+    requested_quantity = StrictIntegerField(label='Minta ke Gudang', min_value=0, max_value=2**31 - 1, initial=0, required=False)
+    delivery_date = forms.DateField(label='Tanggal antar jika meminta barang', required=False, widget=forms.DateInput(attrs={'type': 'date'}))
     returned_quantity = StrictIntegerField(label='Ditarik kembali ke gudang', min_value=0, max_value=2**63 - 1, initial=0, help_text='Mendekati kedaluwarsa, rusak, atau kurang laku.')
     return_reason = forms.ChoiceField(
         label='Alasan penarikan barang',
@@ -437,6 +447,14 @@ class ConsignmentVisitForm(forms.Form):
             choices.append((str(p.pk), f'{p.sku} · {p.name} (Gudang: {p.balance.available} {p.unit}){tag}'))
         self.fields['product_id'].choices = choices
 
+    def clean(self):
+        data = super().clean()
+        if self.data.get('added_quantity') not in (None, '0', ''):
+            raise forms.ValidationError('Form lama tidak bisa menambah stok. Buka ulang dan minta barang ke Gudang.')
+        if data.get('requested_quantity') and not data.get('delivery_date'):
+            self.add_error('delivery_date', 'Tentukan tanggal antar.')
+        return data
+
 
 class CarryDirectiveForm(forms.Form):
     product_id = forms.ChoiceField(label='Produk yang diatur arahannya', choices=[])
@@ -482,4 +500,3 @@ class RawMaterialForm(forms.Form):
         super().__init__(*args, **kwargs)
         materials = list(RawMaterial.objects.order_by('code'))
         self.fields['material_id'].choices = [(str(m.pk), f'{m.code} · {m.name} ({m.unit})') for m in materials]
-

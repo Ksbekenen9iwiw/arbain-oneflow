@@ -124,7 +124,7 @@ export default function VisitPlan({
                             )}
                             size="sm"
                             variant="secondary"
-                            label="Catat hasil"
+                            label={outlet.action_label || "Buka agenda"}
                           />
                         )}
                         {details && (

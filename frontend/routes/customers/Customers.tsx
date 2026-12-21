@@ -145,18 +145,11 @@ export default function Customers() {
       },
     },
     {
-      key: "stage",
-      header: "Tahap terakhir",
+      key: "last_visit",
+      header: "Kunjungan terakhir",
       width: proportional(1.5),
       renderCell: (r) => (
-        <VStack gap={1}>
-          <Text>{r.summary.latest_stage || "Belum ada aktivitas"}</Text>
-          {r.summary.latest_recorded_at && (
-            <Text type="supporting">
-              {dateLabel(r.summary.latest_recorded_at)}
-            </Text>
-          )}
-        </VStack>
+        <Text>{r.summary.last_visit ? dateLabel(r.summary.last_visit) : "Belum dikunjungi"}</Text>
       ),
     },
     ...(manager
@@ -180,7 +173,7 @@ export default function Customers() {
           <Button
             size="sm"
             variant="secondary"
-            label="Catat hasil"
+            label={next.action_label || "Buka agenda"}
             href={customerContext(
               `/activities/${next.id}/complete/`,
               page.url,
@@ -341,7 +334,7 @@ export default function Customers() {
                 description={
                   filtered
                     ? "Ubah pencarian atau reset filter untuk melihat pelanggan lain."
-                    : "Tambahkan pelanggan pertama untuk mulai mencatat aktivitas dan pesanan."
+                    : "Tambahkan apotek untuk mulai menjadwalkan kunjungan."
                 }
                 action={
                   !filtered ? (

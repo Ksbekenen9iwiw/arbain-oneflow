@@ -39,7 +39,7 @@ def customer_next_actions(actor, customer, opened, patterns, orders, today):
         add(f'activity-{activity.pk}', activity.get_kind_display(),
             f'Jadwal {due:%d/%m/%Y} · {activity.sales.get_full_name() or activity.sales.username}.'
             if due else 'Aktivitas sudah tercatat, tetapi belum memiliki tanggal.',
-            'Catat hasil' if ready else 'Buka aktivitas',
+            activity.action_label,
             f'/activities/{activity.pk}/complete/', 0 if ready else 5,
             due, 'OVERDUE' if due and due < today else 'DUE_TODAY' if due == today else None)
 
@@ -77,11 +77,10 @@ def customer_next_actions(actor, customer, opened, patterns, orders, today):
                     'Draf belum mencadangkan stok. Konfirmasi kebutuhan dan jumlah bersama pelanggan.',
                     'Buka draf', f'/orders/{order.pk}/', 3)
     if not actions:
-        add('plan', 'Tentukan kontak berikutnya',
-            'Belum ada aktivitas terbuka. Catat kebutuhan pelanggan dan sepakati waktu untuk menghubungi kembali.'
-            if customer.is_active else 'Pelanggan nonaktif. Riwayat tetap tersedia dan Anda dapat mencatat hasil komunikasi.',
-            'Jadwalkan tindak lanjut' if customer.is_active else 'Catat interaksi',
-            f'/customers/{customer.pk}/activities/new/?intent={"followup" if customer.is_active else "done"}', 6)
+        add('plan', 'Belum ada jadwal' if customer.is_active else 'Pelanggan nonaktif',
+            'Tentukan kunjungan berikutnya.' if customer.is_active else 'Riwayat tetap tersedia.',
+            'Jadwalkan kunjungan' if customer.is_active else 'Buka riwayat',
+            f'/customers/{customer.pk}/' + ('activities/new/' if customer.is_active else '?tab=history'), 6)
     actions.sort(key=lambda row: (row['priority'], row['due'] or today, row['key']))
     return actions
 
@@ -117,11 +116,9 @@ def customer_context(customer, activities, orders):
                                 'title': title, 'order': order, 'phase': phase,
                                 'actor': (actor.get_full_name() or actor.username) if actor else None})
     history.sort(key=lambda event: (event['at'], event['id']), reverse=True)
-    latest = max(activities, key=lambda a: (a.completed_at or a.created_at, a.pk), default=None)
     return {
         'history': history,
         'latest_interaction': completed[0] if completed else None,
         'latest_order': max(orders, key=lambda o: (o.created_at, o.pk), default=None),
-        'latest_stage': latest.get_stage_display() if latest else None,
         'pending_order_count': sum(o.status == 'CONFIRMED' for o in orders),
     }

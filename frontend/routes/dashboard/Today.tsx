@@ -51,6 +51,8 @@ import { useDelayedBusy } from "../../RequestFeedback";
 import { RollingNumber } from "../../continuity";
 import SalesSummary from "./SalesSummary";
 import VisitPlan from "./VisitPlan";
+import Replenishments from "./Replenishments";
+import ExpiryTasks, { ExpiryItems } from "./ExpiryTasks";
 import StockHealth from "./StockHealth";
 import { cx } from "@/utils/cx";
 import {
@@ -89,7 +91,11 @@ export default function Today() {
   const allActivities = expanded === "all";
   // Sales starts on a short "next up" list; the full agenda opens on request.
   const compact = sales && !allActivities;
-  const plan: Row[] = d.visit_plan || [];
+  const expiryTasks: Row[] = d.expiry_tasks || [];
+  const priorityVisits = new Set(expiryTasks.map(t => t.visit_id).filter(Boolean));
+  const plan: Row[] = (d.visit_plan || []).filter((outlet: Row) =>
+    outlet.activity_id ? !priorityVisits.has(outlet.activity_id)
+      : !expiryTasks.some(t => t.customer_id === outlet.customer_id));
   const schedule =
     !compact &&
     ["priority", "all", "late", "today", "future"].includes(requestedSchedule)
@@ -179,7 +185,7 @@ export default function Today() {
   const matches = (a: Row, mode: string) =>
     activityMatches(a.due, mode, page.today);
   const showQueueTabs = !sales;
-  const filtered = agenda.filter((a) => matches(a, schedule));
+  const filtered = agenda.filter((a) => matches(a, schedule) && !(compact && priorityVisits.has(a.id)));
   const dueGroup = (a: Row) =>
     matches(a, "late") ? "late" : matches(a, "today") ? "today" : "future";
   const grouped =
@@ -519,7 +525,7 @@ export default function Today() {
               pageUrl={page.url}
               action={
                 <Button
-                  label={`Lihat semua (${filtered.length})`}
+                  label={`Lihat semua (${agenda.length})`}
                   size="sm"
                   variant="secondary"
                   onClick={() => setAllActivities(true)}
@@ -609,8 +615,8 @@ export default function Today() {
                 title="Tidak ada aktivitas pada jadwal ini"
                 description={
                   schedule === "priority"
-                    ? "Tidak ada aktivitas terlambat atau hari ini. Periksa jadwal mendatang atau catat aktivitas baru."
-                    : "Pilih jadwal lain atau catat aktivitas dari halaman pelanggan."
+                    ? "Tidak ada agenda hari ini atau yang terlambat."
+                    : "Pilih tanggal lain atau buat jadwal dari profil apotek."
                 }
                 action={
                   <Button
@@ -660,7 +666,9 @@ export default function Today() {
                 width: sales ? proportional(1.65, { minWidth: 140 }) : undefined,
                 renderCell: (activity: Row) => (
                   <VStack gap={1}>
-                    <Text>{activity.kind_label}</Text>
+                    <Text>{activity.action_label || activity.kind_label}</Text>
+                    {priorityVisits.has(activity.id) &&
+                      <ExpiryItems items={expiryTasks.find(t => t.visit_id === activity.id)!.items} />}
                     {sales && activity.note?.trim() && (
                       <Text
                         type="supporting"
@@ -717,7 +725,7 @@ export default function Today() {
                     href={withReturn(`/activities/${a.id}/complete/`, page.url)}
                     size="sm"
                     variant="secondary"
-                    label="Catat hasil"
+                    label={a.action_label || "Buka agenda"}
                   />
                 ),
               },
@@ -1438,6 +1446,8 @@ export default function Today() {
             data-oneflow-scroll
           >
             <VStack gap={sales ? 4 : 6}>
+              {(compact || manager) && <ExpiryTasks tasks={expiryTasks} pageUrl={page.url} manager={manager} today={page.today} />}
+              <Replenishments />
               {sales && (
                 <div className="grid gap-3 md:grid-cols-2">
                   <SalesSummary
@@ -2063,7 +2073,7 @@ export default function Today() {
                       )}
                       size="sm"
                       variant="secondary"
-                      label="Catat hasil aktivitas & tindak lanjut berikutnya"
+                      label="Buka agenda komunikasi"
                     />
                   )}
                 <SimpleForm
