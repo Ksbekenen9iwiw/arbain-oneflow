@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Row } from "@/types";
@@ -89,6 +89,54 @@ it("calculates sold and remaining in either direction, excluding requests", asyn
   expect(data.get("sold_3")).toBe("6");
   expect(data.get("need_3")).toBe("4");
   expect(data.has("stage")).toBe(false);
+});
+
+it("keeps expiry-first shelf order and submits replenishment even after collapsing empty products", async () => {
+  const user = userEvent.setup();
+  page = { url: "/activities/8/complete/", data: {
+    task: "SHELF", discount: "0", rows: [
+      { id: "1", name: "Teh", previous: "6", unit: "kotak", urgent: true, expiry: "2027-05-05" },
+      { id: "2", name: "Madu", previous: "0", unit: "botol" },
+      { id: "3", name: "Jahe", previous: "5", unit: "kotak" },
+    ],
+    form: { errors: [], fields: [
+      field("need_2", "Minta ke Gudang"), field("delivery_date", "Tanggal antar", "date"),
+      field("stamp", "Cap lengkap", "checkbox", false),
+    ] },
+  }};
+  render(<AgendaResult />);
+  expect(screen.getByText("0 dari 2 dicek")).toBeVisible();
+  const toggle = screen.getByRole("button", { name: "Tambah titipan" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const [urgent, regular] = screen.getAllByRole("textbox", { name: "Sisa di rak" });
+  expect(within(screen.getByRole("group", { name: "Teh" })).getByLabelText("Sisa di rak")).toBe(urgent);
+  expect(regular.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.type(urgent, "6");
+  await user.click(toggle);
+  const empty = within(screen.getByRole("group", { name: "Madu" }));
+  await user.click(empty.getByRole("button", { name: "Minta ke Gudang" }));
+  await user.type(empty.getByRole("textbox", { name: "Minta ke Gudang" }), "4");
+  await user.click(toggle);
+  expect(toggle).toHaveAccessibleName("Tambah titipan · 1 produk diminta");
+  expect(screen.getByText("1 dari 2 dicek")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Tinjau kunjungan" }));
+  expect(screen.getByText("Belum dicek: Jahe")).toBeVisible();
+  expect(screen.getByText("4 botol")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Besok" }));
+  await user.click(screen.getByRole("checkbox", { name: "Cap lengkap" }));
+  await user.click(screen.getByRole("button", { name: "Selesaikan kunjungan" }));
+  expect(submit.mock.calls[0][1].get("need_2")).toBe("4");
+});
+
+it("distinguishes an empty shelf from a first placement", () => {
+  page = { url: "/customers/2/visit/", data: {
+    task: "SHELF", rows: [{ id: "2", name: "Madu", previous: "0", unit: "botol" }],
+    form: { errors: [], fields: [field("need_2", "Minta ke Gudang")] },
+  }};
+  render(<AgendaResult />);
+  expect(screen.getByText("Tidak ada stok titipan yang perlu dicek.")).toBeVisible();
+  expect(screen.queryByText(/0 dari 0/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tambah titipan" })).toHaveAttribute("aria-expanded", "false");
 });
 
 it("requests first placement without a shelf count, prospect status or bill", async () => {
